@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AbastoZona
 
 App móvil en Flutter para consultar puntos de distribución de garrafas de gas (GLP), agua e insumos básicos por zona, con su estado de disponibilidad y precio referencial. Guarda las zonas favoritas en el celular para verlas sin conexión.
@@ -54,3 +55,6 @@ lib/
   database/    manejo de SQLite
 test/
 ```
+=======
+# Proyecto_PM2
+>>>>>>> d0effdd33be5fa836ce878c89c6fa7723c64150a
