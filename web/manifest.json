@@ -1,11 +1,11 @@
 {
-    "name": "abasto_zona",
-    "short_name": "abasto_zona",
+    "name": "AbastoZona",
+    "short_name": "AbastoZona",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#153F3D",
+    "theme_color": "#153F3D",
+    "description": "Gas, agua y abastos cerca de ti.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -50,7 +50,7 @@ class PuntoDistribucion {
       zona: map['zona'],
       tipoInsumo: map['tipoInsumo'],
       estado: map['estado'],
-      precio: map['precio'],
+      precio: (map['precio'] as num).toDouble(),
       horario: map['horario'],
       direccion: map['direccion'],
       telefono: map['telefono'],
