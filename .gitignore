@@ -26,3 +26,15 @@ ios/Flutter/flutter_export_environment.sh
 *.iml
 .vscode/
 .DS_Store
+
+# Datos y sesiones del servicio local
+backend/data/
+backend/.env
+.runtime/
+.playwright-cli/
+output/playwright/
+
+# Dependencias y credenciales del backend
+backend/node_modules/
+firebase-debug.log
+*serviceAccount*.json

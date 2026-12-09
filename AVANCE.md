@@ -1,5 +1,7 @@
 # Alcance de la primera entrega
 
+> Documento histórico de la versión 1.0. La versión actual es la 1.3: véase [README.md](README.md) y [DISENO_Y_REQUISITOS.md](DISENO_Y_REQUISITOS.md). La etapa 1.2 añadió el backend y la 1.3 recupera el modo SQLite local por defecto con landing y fotografías. Los resultados y pendientes de abajo corresponden únicamente a la primera entrega.
+
 Fecha: 4 de diciembre de 2026.
 
 La solicitud de avanzar aproximadamente un 50 % se interpreta como una primera entrega funcional y revisable del proyecto. Es una estimación de etapa, no un porcentaje calculado de horas ni una certificación de preparación para producción. Se han implementado los seis flujos locales del MVP para que la siguiente etapa se pueda probar sobre una app conectada de principio a fin.

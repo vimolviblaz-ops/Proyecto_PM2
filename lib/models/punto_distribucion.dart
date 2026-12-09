@@ -3,6 +3,7 @@
 
 class PuntoDistribucion {
   int? id;
+  int? propietarioId;
   String nombre;
   String zona;
   String tipoInsumo; // Garrafa GLP, Agua, Otros
@@ -15,6 +16,7 @@ class PuntoDistribucion {
 
   PuntoDistribucion({
     this.id,
+    this.propietarioId,
     required this.nombre,
     required this.zona,
     required this.tipoInsumo,
@@ -46,6 +48,7 @@ class PuntoDistribucion {
   factory PuntoDistribucion.fromMap(Map<String, dynamic> map) {
     return PuntoDistribucion(
       id: map['id'],
+      propietarioId: map['propietarioId'] as int?,
       nombre: map['nombre'],
       zona: map['zona'],
       tipoInsumo: map['tipoInsumo'],

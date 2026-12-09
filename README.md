@@ -1,74 +1,83 @@
-# AbastoZona
+# AbastoZona 1.3
 
-Aplicación móvil Flutter para consultar gas GLP, agua e insumos básicos por zona. Primera entrega funcional basada en el perfil `Tarea1_Planificacion_AbastoZona.docx`.
+Aplicación Flutter para consultar gas GLP, agua e insumos básicos por zona. Incluye una landing fotográfica, una sección destacada de abastos, catálogo con filtros, detalle, reportes y zonas favoritas sin conexión. El modo principal cumple el MVP local del documento de planificación: SQLite y ocho puntos de ejemplo cargados una sola vez. El backend propio se conserva como modo Comunidad opcional.
 
-## Ejecutar
+## Iniciar
 
-Requiere Flutter 3.50 y Dart 3.14 (versiones utilizadas en esta entrega). La interfaz usa Material 3 mediante `material_ui`, el paquete recomendado por este SDK. Las fuentes Roboto están incluidas y no requieren internet.
+Requiere Flutter 3.50 y Dart 3.14. Para los scripts de vista previa y el modo Comunidad, Node.js 22.16 o posterior.
 
 ```powershell
-cd D:\Descargas\abasto_zona\abasto_zona
 flutter pub get
-flutter run
+./INICIAR.ps1
 ```
 
-Para la vista previa en navegador:
+El script abre http://localhost:8088 y prepara la API Comunidad en http://localhost:8089. Si no existe una compilación web, la genera. Para recompilar tras modificar el código:
 
 ```powershell
-flutter run -d edge
+./COMPILAR_WEB.ps1
 ```
 
-**Android, iOS y macOS:** datos, zonas favoritas y reportes persistidos con SQLite (`sqflite`).
-**Web y Windows/Linux:** vista previa en memoria, con aviso visible; los cambios se pierden al cerrar. No es una versión web con persistencia offline.
+Para desarrollar con hot reload:
 
-## Funciones implementadas
+```powershell
+./INICIAR.ps1 -Development
+# O, sin backend:
+flutter run -d edge --web-port 8088
+```
 
-- Inicio con disponibilidad resumida y catálogo de ocho puntos de ejemplo en Cochabamba.
-- Búsqueda por nombre, zona o dirección; filtros combinables por zona, insumo y disponibilidad.
-- Detalle con dirección, teléfono copiable, precio referencial, horario y fecha de actualización.
-- Reportes de disponibilidad guardados localmente, reflejados en catálogo y zonas favoritas.
-- Guardar y quitar zonas; consultar sus puntos sin conexión en la app móvil.
-- Carga, error con reintento, resultados vacíos, prevención de guardados duplicados y mensajes de confirmación.
-- Diseño adaptable, navegación inferior, transiciones de pantalla, entrada animada del panel principal y animaciones de selección. Respeta la preferencia de reducir animaciones.
+## Funciones
 
-Los establecimientos, teléfonos, horarios, precios y disponibilidades son **datos ficticios de demostración**. No se consultan servicios de stock real ni se comparten reportes entre usuarios.
+- Landing con fotografías locales, navegación y acceso directo a abastos, gas, agua y favoritas.
+- Lista con nombre, zona, insumo, disponibilidad, precio, horario y última actualización.
+- Búsqueda tolerante a tildes; filtros combinados por zona, insumo y estado; orden por nombre, precio o actualización.
+- Detalle con dirección, teléfono copiable, precio, horario, fecha y estado.
+- Reportes de disponibilidad con historial, persistidos en una transacción.
+- Zonas favoritas y sus puntos disponibles sin conexión y sin necesidad de cuenta en modo local.
+- Diseño adaptable, fotos con acercamiento al pasar el cursor, transiciones de categoría y pantalla, Hero entre tarjeta y detalle y confirmaciones animadas. Respeta movimiento reducido y texto ampliado.
+- Modo Comunidad con registro, sesión, puntos por propietario, reportes compartidos y favoritas por cuenta; requiere el servidor.
 
-## Diseño
+Los ocho puntos iniciales son ficticios y las fotografías representan categorías, no los establecimientos. No se simula stock real ni un servicio de pedidos o entregas.
 
-[Bocetos editables en Figma: Explorar, Detalle y Mis zonas](https://www.figma.com/design/FbnXvW5l7Y8JLFvtUcdiIa).
+## Guardado y uso offline
 
-La captura de la aplicación está en `test/previews/inicio.png`. El alcance y los siguientes pasos están en [AVANCE.md](AVANCE.md).
+**Android, iOS y macOS:** SQLite mediante sqflite. **Windows y Linux:** SQLite mediante FFI en la carpeta de datos de la aplicación. **Web:** SQLite WebAssembly guardado en IndexedDB, con sus binarios incluidos en web/.
+
+El modo local permite consultar y modificar disponibilidad y favoritas sin acceder al backend. Los datos se conservan al cerrar y reabrir. En web, el almacenamiento pertenece al origen: mantén el mismo puerto; borrar los datos del sitio elimina la base local. El navegador puede aplicar sus políticas de cuota y retención.
+
+COMPILAR_WEB.ps1 compila sin CDN y prepara un service worker propio con los recursos estáticos. Después de una primera carga completa de la compilación servida por HTTP (localhost) o HTTPS, la app puede volver a abrirse sin red. El modo de desarrollo con flutter run no garantiza esa reapertura offline; la base sí conserva sus datos. Comunidad requiere conexión y no sincroniza automáticamente los cambios locales.
+
+## Comunidad
+
+Acceso desde «Abrir modo Comunidad» en la landing. Arranque manual de su API:
+
+```powershell
+node backend/server.mjs
+```
+
+La base backend/data/abasto.sqlite conserva cuentas, puntos, reportes y favoritas. Empieza vacía y está separada de los ejemplos locales. Para una API distinta: flutter run --dart-define=API_URL=https://tu-servicio.example. Para iniciar directamente con ese repositorio: añadir --dart-define=ABASTO_ONLINE=true.
+
+La sesión del cliente se mantiene en memoria. El usuario creador es el único autorizado a editar o retirar su punto; las reglas también se verifican en el servidor. El contrato se documenta en [backend/README.md](backend/README.md).
 
 ## Verificación
 
 ```powershell
 flutter analyze
 flutter test
-flutter build web --release
+node --test backend/server.test.mjs
+./COMPILAR_WEB.ps1
 flutter build apk --debug
 ```
 
-Las pruebas verifican filtros combinados, recuperación de búsquedas vacías, navegación, reportes, favoritas, texto ampliado a 130 % en 320 px y persistencia SQLite al cerrar y reabrir un archivo real. La prueba visual utiliza una fecha fija; regenerar su referencia solo tras revisar cambios intencionales:
+Las pruebas incluyen navegación desde la landing, abastos con el filtro aplicado, formularios, filtros combinados, reportes, favoritas, recuperación de errores, SQLite tras reapertura, migración desde v1, cliente HTTP contra un servidor real, texto al 200 % y capturas de móvil y escritorio. Las capturas están en test/previews/. Regenerar referencias únicamente después de revisar un cambio de diseño intencional.
 
-```powershell
-flutter test --update-goldens
-```
+## Documentación y recursos
 
-## Estructura
+- [Diseño y matriz de requisitos](DISENO_Y_REQUISITOS.md), contrastados con Tarea1_Planificacion_AbastoZona.docx.
+- [Créditos de fotografías y tipografía](assets/photos/CREDITOS.md).
+- [Desarrollo del backend](DESARROLLO_REAL.md), registro de la etapa 1.2.
+- [Primera entrega local](ENTREGA.md) y [avance inicial](AVANCE.md), registros históricos.
 
-```text
-lib/
-  main.dart
-  data/demo_data.dart
-  database/abasto_repository.dart
-  models/punto_distribucion.dart
-  screens/inicio_screen.dart
-  screens/detalle_screen.dart
-  theme/app_theme.dart
-  widgets/punto_card.dart
-assets/fonts/
-test/
-```
+Las fotografías, fuentes y binarios SQLite web se incluyen en el proyecto. Las licencias de Manrope y Roboto están en assets/fonts/.
 
 ## Equipo
 
@@ -78,10 +87,6 @@ test/
 | Jhoel Sebastian Mollo Ramirez | Repositorio y configuración |
 | Hugo Santiago Nava Gonzales | Diseño de interfaz |
 
-Programación Móvil — Universidad Privada del Valle.
+Programación Móvil — Universidad Privada del Valle. Los cambios quedan en el proyecto local. No se publican commits, no se cambia Trello ni se despliega un servicio público.
 
-Las ramas previstas son `main`, `develop` y `feature/...`, con revisión del equipo antes de integrar. Esta entrega modifica el proyecto local; no publica cambios en GitHub ni altera el tablero de Trello.
-
-## Instalador de prueba
-
-Se generó el APK Android en `build/app/outputs/flutter-apk/app-debug.apk`. También se dejó una copia como `AbastoZona_prueba.apk` en la carpeta superior. No ha sido probado en un teléfono conectado y utiliza firma de depuración.
+La entrega Android utiliza firma de depuración y conserva el identificador existente para mantener instalaciones. La publicación en tiendas, pruebas en dispositivos físicos y despliegue público con HTTPS siguen siendo tareas de distribución. Mapas y notificaciones están fuera del MVP definido en la planificación.

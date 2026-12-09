@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/punto_distribucion.dart';
 import '../theme/app_theme.dart';
+import 'motion.dart';
+import 'brand.dart';
 
 IconData iconoInsumo(String tipo) => switch (tipo) {
   'Garrafa GLP' => Icons.propane_tank_outlined,
@@ -9,10 +11,16 @@ IconData iconoInsumo(String tipo) => switch (tipo) {
   _ => Icons.shopping_basket_outlined,
 };
 Color colorEstado(String estado) => switch (estado) {
-  'Disponible' => const Color(0xFF247348),
-  'Poco stock' => const Color(0xFF946000),
-  _ => const Color(0xFFAD4141),
+  'Disponible' => AppColors.ok,
+  'Poco stock' => const Color(0xFF8A5A00),
+  _ => const Color(0xFFA63D3D),
 };
+Color fondoEstado(String estado) => switch (estado) {
+  'Disponible' => AppColors.okSurface,
+  'Poco stock' => const Color(0xFFF6EBD2),
+  _ => const Color(0xFFF6E0DD),
+};
+String nombreInsumo(String tipo) => tipo == 'Otros' ? 'Abastos' : tipo;
 String horaActualizacion(String fecha) {
   final date = DateTime.tryParse(fecha)?.toLocal();
   if (date == null) return 'Sin actualización';
@@ -22,26 +30,31 @@ String horaActualizacion(String fecha) {
 }
 
 class EstadoBadge extends StatelessWidget {
-  const EstadoBadge(this.estado, {super.key});
+  const EstadoBadge(this.estado, {super.key, this.solid = false});
   final String estado;
+  final bool solid;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: motionDuration(context, 220),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
-      color: colorEstado(estado).withValues(alpha: .09),
-      borderRadius: BorderRadius.circular(8),
+      color: solid ? Colors.white : fondoEstado(estado),
+      borderRadius: BorderRadius.circular(3),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.circle, size: 7, color: colorEstado(estado)),
-        const SizedBox(width: 6),
-        Text(
-          estado,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: colorEstado(estado),
+        Icon(Icons.circle, size: 6, color: colorEstado(estado)),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            estado,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .3,
+              color: colorEstado(estado),
+            ),
           ),
         ),
       ],
@@ -49,123 +62,208 @@ class EstadoBadge extends StatelessWidget {
   );
 }
 
+class _Precio extends StatelessWidget {
+  const _Precio(this.precio);
+  final double precio;
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(
+        'Bs ${precio.toStringAsFixed(2)}',
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.ink,
+        ),
+      ),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.line),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: const Text(
+          'ref.',
+          style: TextStyle(fontSize: 10, color: AppColors.muted),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Foto cuadrada sobre fondo gris con estado y acción, al estilo de vitrina.
+class _Vitrina extends StatelessWidget {
+  const _Vitrina({required this.punto, required this.hero, this.note = false});
+  final PuntoDistribucion punto;
+  final bool hero, note;
+  @override
+  Widget build(BuildContext context) {
+    final foto = PhotoHover(child: Foto(fotoInsumo(punto.tipoInsumo)));
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: ColoredBox(
+        color: AppColors.pale,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            hero ? Hero(tag: 'foto-${punto.id}', child: foto) : foto,
+            Positioned(
+              top: 8,
+              left: 8,
+              right: 8,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: EstadoBadge(punto.estado, solid: true),
+              ),
+            ),
+            if (note)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  color: Colors.black.withValues(alpha: .5),
+                  child: const Text(
+                    'Imagen ilustrativa',
+                    style: TextStyle(color: Colors.white, fontSize: 9),
+                  ),
+                ),
+              ),
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  iconoInsumo(punto.tipoInsumo),
+                  size: 16,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PuntoCard extends StatelessWidget {
   const PuntoCard({super.key, required this.punto, required this.onTap});
   final PuntoDistribucion punto;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) {
-    final agua = punto.tipoInsumo == 'Agua';
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.line),
-            borderRadius: BorderRadius.circular(22),
-          ),
+  Widget build(BuildContext context) => Pressable(
+    child: Semantics(
+      button: true,
+      label: '${punto.nombre}, ${punto.estado}, zona ${punto.zona}',
+      child: Material(
+        color: Colors.white,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: agua
-                          ? const Color(0xFFE8F2FC)
-                          : const Color(0xFFF0F4DC),
-                      borderRadius: BorderRadius.circular(15),
+              AspectRatio(
+                aspectRatio: 1.05,
+                child: _Vitrina(punto: punto, hero: true, note: true),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 10, 2, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Caps(
+                      '${nombreInsumo(punto.tipoInsumo)} · ${punto.zona}',
+                      size: 9.5,
+                      color: AppColors.muted,
                     ),
-                    child: Icon(
-                      iconoInsumo(punto.tipoInsumo),
-                      color: agua ? const Color(0xFF3B77AD) : AppColors.green,
-                      size: 29,
+                    const SizedBox(height: 5),
+                    Text(
+                      punto.nombre,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                        color: AppColors.ink,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      punto.tipoInsumo,
+                    const SizedBox(height: 3),
+                    Text(
+                      punto.horario,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
-                  EstadoBadge(punto.estado),
-                ],
-              ),
-              const SizedBox(height: 15),
-              Text(
-                punto.nombre,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 15,
-                    color: AppColors.muted,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      punto.zona,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    const SizedBox(height: 8),
+                    _Precio(punto.precio),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Actualizado ${horaActualizacion(punto.ultimaActualizacion)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14),
-                child: Divider(height: 1, color: AppColors.line),
-              ),
-              Row(
-                children: [
-                  Text(
-                    'Bs ${punto.precio.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Expanded(
-                    child: Text(
-                      'referencial',
-                      style: TextStyle(fontSize: 11, color: AppColors.muted),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.canvas,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 18,
-                      color: AppColors.green,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Text(
-                'Actualizado ${horaActualizacion(punto.ultimaActualizacion)}',
-                style: Theme.of(context).textTheme.bodySmall,
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// Versión compacta para carruseles horizontales (sin Hero).
+class PuntoTile extends StatelessWidget {
+  const PuntoTile({super.key, required this.punto, required this.onTap});
+  final PuntoDistribucion punto;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '${punto.nombre}, ${punto.estado}, zona ${punto.zona}',
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: _Vitrina(punto: punto, hero: false),
+          ),
+          const SizedBox(height: 8),
+          Caps(punto.zona, size: 9.5, color: AppColors.muted),
+          const SizedBox(height: 3),
+          Text(
+            punto.nombre,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _Precio(punto.precio),
+        ],
+      ),
+    ),
+  );
 }
 
 class EmptyView extends StatelessWidget {
@@ -181,12 +279,17 @@ class EmptyView extends StatelessWidget {
   final VoidCallback onAction;
   final IconData icon;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 38, horizontal: 16),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(vertical: 12),
+    padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+    decoration: BoxDecoration(
+      color: AppColors.pale,
+      borderRadius: BorderRadius.circular(6),
+    ),
     child: Column(
       children: [
-        Icon(icon, size: 48, color: AppColors.green),
-        const SizedBox(height: 16),
+        Icon(icon, size: 34, color: AppColors.ink),
+        const SizedBox(height: 14),
         Text(
           title,
           style: Theme.of(context).textTheme.titleLarge,
@@ -198,7 +301,7 @@ class EmptyView extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         OutlinedButton(onPressed: onAction, child: Text(action)),
       ],
     ),

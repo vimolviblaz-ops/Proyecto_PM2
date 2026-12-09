@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createApp } from './server.mjs';
+
+async function start(options = {}) {
+  const app = createApp({ databasePath: ':memory:', ...options });
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.address().port}`;
+  return { app, request: async (path, { method = 'GET', body, token, origin } = {}) => {
+    const response = await fetch(`${base}${path}`, { method,
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(origin ? { Origin: origin } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const value = response.status === 204 ? null : await response.json();
+    return { status: response.status, ...value, headers: response.headers };
+  } };
+}
+const close = (app) => new Promise((resolve, reject) => app.close((error) => error ? reject(error) : resolve()));
+const account = (email) => ({ nombre: 'Vecino de prueba', email, password: 'ClaveDePrueba2026!' });
+const point = { nombre: 'Punto de integración', zona: 'Centro', tipoInsumo: 'Agua',
+  estado: 'Disponible', precio: 15, horario: '08:00 – 18:00', direccion: 'Dirección de prueba 123', telefono: '70000000' };
+
+test('Dos usuarios comparten catálogo, con propiedad, historial y persistencia tras reinicio', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'abasto-api-'));
+  const databasePath = join(directory, 'test.sqlite');
+  let service = await start({ databasePath });
+  t.after(async () => { await close(service.app); rmSync(directory, { recursive: true, force: true }); });
+  let request = service.request;
+  assert.equal((await request('/health')).status, 200);
+  assert.deepEqual((await request('/api/points')).data, [], 'El servicio real no carga datos ficticios');
+  assert.equal((await request('/api/points', { method: 'POST', body: point })).status, 401);
+  const first = await request('/api/auth/register', { method: 'POST', body: account('owner@example.test') });
+  assert.equal(first.status, 201);
+  const owner = first.data.token;
+  assert.equal((await request('/api/auth/register', { method: 'POST', body: account('owner@example.test') })).status, 409);
+  assert.equal((await request('/api/auth/login', { method: 'POST', body: { email: 'owner@example.test', password: 'incorrecta' } })).status, 401);
+  const second = await request('/api/auth/register', { method: 'POST', body: account('neighbor@example.test') });
+  const neighbor = second.data.token;
+  const created = await request('/api/points', { method: 'POST', token: owner, body: point });
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  assert.equal((await request('/api/points')).data[0].nombre, point.nombre);
+  assert.equal((await request(`/api/points/${id}`, { method: 'PUT', token: neighbor, body: point })).status, 403);
+  assert.equal((await request(`/api/points/${id}`, { method: 'DELETE', token: neighbor })).status, 403);
+  const edit = await request(`/api/points/${id}`, { method: 'PUT', token: owner, body: { ...point, nombre: 'Nombre editado', estado: 'Agotado' } });
+  assert.equal(edit.data.nombre, 'Nombre editado');
+  assert.equal(edit.data.estado, 'Disponible', 'Editar datos no evita el historial de disponibilidad');
+  assert.equal((await request(`/api/points/${id}/reports`, { method: 'POST', token: neighbor, body: { estado: 'Poco stock' } })).status, 201);
+  assert.equal((await request('/api/points')).data[0].estado, 'Poco stock');
+  assert.equal((await request('/api/reports', { token: neighbor })).data.length, 1);
+  assert.deepEqual((await request('/api/reports', { token: owner })).data, []);
+  await request('/api/favorites', { method: 'PUT', token: neighbor, body: { zona: 'Centro' } });
+  await request('/api/favorites', { method: 'PUT', token: neighbor, body: { zona: 'Centro' } });
+  assert.deepEqual((await request('/api/favorites', { token: neighbor })).data, ['Centro']);
+  assert.deepEqual((await request('/api/favorites', { token: owner })).data, []);
+  // Forzar un fallo en la segunda escritura comprueba el rollback de la primera.
+  const external = new DatabaseSync(databasePath);
+  external.exec("CREATE TRIGGER reject_report BEFORE INSERT ON reports BEGIN SELECT RAISE(ABORT, 'forced test failure'); END;");
+  const failed = await request(`/api/points/${id}/reports`, { method: 'POST', token: neighbor, body: { estado: 'Agotado' } });
+  assert.equal(failed.status, 500);
+  assert.equal((await request('/api/points')).data[0].estado, 'Poco stock');
+  assert.equal((await request('/api/reports', { token: neighbor })).data.length, 1);
+  external.exec('DROP TRIGGER reject_report'); external.close();
+  await close(service.app);
+  service = await start({ databasePath }); request = service.request;
+  assert.equal((await request('/api/points')).data[0].nombre, 'Nombre editado');
+  assert.equal((await request('/api/reports', { token: neighbor })).data.length, 1);
+  assert.deepEqual((await request('/api/favorites', { token: neighbor })).data, ['Centro']);
+  assert.equal((await request(`/api/points/${id}`, { method: 'DELETE', token: owner })).status, 200);
+  assert.deepEqual((await request('/api/points')).data, []);
+  assert.equal((await request('/api/reports', { token: neighbor })).data.length, 1, 'Retirar un punto conserva el historial');
+  assert.equal((await request(`/api/points/${id}`)).status, 404);
+  await request('/api/auth/logout', { method: 'POST', token: neighbor });
+  assert.equal((await request('/api/auth/me', { token: neighbor })).status, 401);
+  const login = await request('/api/auth/login', { method: 'POST', body: account('neighbor@example.test') });
+  assert.equal(login.status, 200);
+  const storage = new DatabaseSync(databasePath);
+  assert.notEqual(storage.prepare('SELECT password_hash FROM users LIMIT 1').get().password_hash, account('').password);
+  assert.notEqual(storage.prepare('SELECT token_hash FROM sessions LIMIT 1').get().token_hash, owner);
+  storage.close();
+});
+
+test('Valida entradas, CORS y expiración de sesión', async (t) => {
+  let clock = Date.now();
+  const { app, request } = await start({ clock: () => clock }); t.after(() => close(app));
+  assert.equal((await request('/health', { origin: 'https://untrusted.example' })).status, 403);
+  const preflight = await request('/api/points', { method: 'OPTIONS', origin: 'http://localhost:8088' });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://localhost:8088');
+  assert.equal((await request('/api/auth/register', { method: 'POST', body: account('invalid') })).status, 422);
+  const token = (await request('/api/auth/register', { method: 'POST', body: account('test@example.test') })).data.token;
+  for (const invalid of [{ precio: -1 }, { precio: '20' }, { zona: 'Otra' }, { telefono: 'abc' }, { nombre: 'a' }]) {
+    assert.equal((await request('/api/points', { method: 'POST', token, body: { ...point, ...invalid } })).status, 422);
+  }
+  assert.deepEqual((await request('/api/points')).data, []);
+  clock += 8 * 86400000;
+  assert.equal((await request('/api/auth/me', { token })).status, 401);
+});
+
+test('Limita intentos de autenticación', async (t) => {
+  const { app, request } = await start({ authLimit: 2 }); t.after(() => close(app));
+  for (let i = 0; i < 2; i++) await request('/api/auth/login', { method: 'POST', body: { email: 'none@example.test', password: 'incorrecta' } });
+  assert.equal((await request('/api/auth/login', { method: 'POST', body: account('none@example.test') })).status, 429);
+});

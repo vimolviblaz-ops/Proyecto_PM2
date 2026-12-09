@@ -6,7 +6,7 @@
     "background_color": "#153F3D",
     "theme_color": "#153F3D",
     "description": "Gas, agua y abastos cerca de ti.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

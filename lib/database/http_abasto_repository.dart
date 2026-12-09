@@ -1,0 +1,162 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/punto_distribucion.dart';
+import '../models/reporte.dart';
+import 'abasto_repository.dart';
+
+class ApiException implements Exception {
+  const ApiException(this.message, [this.status]);
+  final String message;
+  final int? status;
+  @override
+  String toString() => message;
+}
+
+class Cuenta {
+  const Cuenta({required this.id, required this.nombre, required this.email});
+  final int id;
+  final String nombre, email;
+  factory Cuenta.fromMap(Map<String, dynamic> map) => Cuenta(
+    id: map['id'] as int,
+    nombre: map['nombre'] as String,
+    email: map['email'] as String,
+  );
+}
+
+class HttpAbastoRepository extends AbastoRepository {
+  HttpAbastoRepository(String url, {http.Client? client})
+    : baseUrl = url.replaceFirst(RegExp(r'/+$'), ''),
+      _client = client ?? http.Client();
+  final String baseUrl;
+  final http.Client _client;
+  String? _token;
+  Cuenta? cuenta;
+  PuntoDistribucion? ultimoPuntoReportado;
+  @override
+  bool get persistente => true;
+
+  Future<dynamic> _request(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    try {
+      final request = http.Request(method, Uri.parse('$baseUrl$path'));
+      request.headers['Accept'] = 'application/json';
+      if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      final response = await http.Response.fromStream(
+        await _client.send(request).timeout(const Duration(seconds: 15)),
+      ).timeout(const Duration(seconds: 15));
+      final value =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      if (response.statusCode >= 400) {
+        if (response.statusCode == 401 && path != '/api/auth/login') {
+          _token = null;
+          cuenta = null;
+        }
+        throw ApiException(
+          (value['error'] as Map?)?['message'] as String? ??
+              'No se pudo completar la operación.',
+          response.statusCode,
+        );
+      }
+      return value['data'];
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException(
+        'El servidor tardó demasiado. Intenta de nuevo.',
+      );
+    } on FormatException {
+      throw const ApiException('El servidor devolvió una respuesta no válida.');
+    } on http.ClientException {
+      throw const ApiException(
+        'No se pudo conectar con el servicio. Comprueba tu conexión.',
+      );
+    }
+  }
+
+  Future<void> autenticar({
+    required String email,
+    required String password,
+    String? nombre,
+  }) async {
+    final data = await _request(
+      'POST',
+      nombre == null ? '/api/auth/login' : '/api/auth/register',
+      {
+        'email': email.trim(),
+        'password': password,
+        if (nombre != null) 'nombre': nombre.trim(),
+      },
+    );
+    _token = data['token'] as String;
+    cuenta = Cuenta.fromMap(Map<String, dynamic>.from(data['usuario'] as Map));
+  }
+
+  Future<void> cerrarSesion() async {
+    if (_token != null) await _request('POST', '/api/auth/logout');
+    _token = null;
+    cuenta = null;
+  }
+
+  bool puedeEditar(PuntoDistribucion punto) =>
+      cuenta != null && punto.propietarioId == cuenta!.id;
+
+  @override
+  Future<List<PuntoDistribucion>> cargarPuntos() async =>
+      (await _request('GET', '/api/points') as List)
+          .map(
+            (p) =>
+                PuntoDistribucion.fromMap(Map<String, dynamic>.from(p as Map)),
+          )
+          .toList();
+  @override
+  Future<Set<String>> cargarFavoritas() async => cuenta == null
+      ? {}
+      : Set<String>.from(await _request('GET', '/api/favorites') as List);
+  @override
+  Future<List<Reporte>> cargarReportes() async => cuenta == null
+      ? []
+      : (await _request('GET', '/api/reports') as List)
+            .map((r) => Reporte.fromMap(Map<String, dynamic>.from(r as Map)))
+            .toList();
+  @override
+  Future<void> guardarFavorita(String zona, bool favorita) async {
+    await _request(favorita ? 'PUT' : 'DELETE', '/api/favorites', {
+      'zona': zona,
+    });
+  }
+
+  @override
+  Future<void> reportar(int id, String estado, DateTime fecha) async {
+    final data = await _request('POST', '/api/points/$id/reports', {
+      'estado': estado,
+    });
+    ultimoPuntoReportado = PuntoDistribucion.fromMap(
+      Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto) async {
+    final data = await _request(
+      punto.id == null ? 'POST' : 'PUT',
+      punto.id == null ? '/api/points' : '/api/points/${punto.id}',
+      punto.toMap(),
+    );
+    return PuntoDistribucion.fromMap(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<void> eliminarPunto(int id) async {
+    await _request('DELETE', '/api/points/$id');
+  }
+
+  void close() => _client.close();
+}
