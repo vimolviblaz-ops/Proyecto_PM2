@@ -27,8 +27,17 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
   late String _zona = widget.punto?.zona ?? zonas[1],
       _tipo = widget.punto?.tipoInsumo ?? tipos[1],
       _estado = widget.punto?.estado ?? estados.first;
+  late final Map<String, String> _inventario = Map.of(
+    widget.punto?.inventario ?? const {},
+  );
   bool _busy = false;
   String? _error;
+
+  String get _principal => switch (_tipo) {
+    'Garrafa GLP' => 'Gas GLP',
+    'Agua' => 'Agua',
+    _ => 'Alimentos',
+  };
   @override
   void dispose() {
     for (final c in [_nombre, _direccion, _telefono, _precio, _horario]) {
@@ -62,6 +71,7 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
           ultimaActualizacion:
               widget.punto?.ultimaActualizacion ??
               DateTime.now().toIso8601String(),
+          inventario: Map.of(_inventario),
           latitud: widget.punto?.latitud,
           longitud: widget.punto?.longitud,
         )..propietarioId = widget.punto?.propietarioId,
@@ -167,6 +177,39 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
+                  Text(
+                    'Otras secciones de la bodega',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final s in seccionesBodega)
+                    if (s != _principal)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _inventario[s] ?? '',
+                          isExpanded: true,
+                          decoration: InputDecoration(labelText: s),
+                          items: [
+                            const DropdownMenuItem(
+                              value: '',
+                              child: Text('No vende'),
+                            ),
+                            for (final e in estados)
+                              DropdownMenuItem(value: e, child: Text(e)),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() {
+                                  if (v == null || v.isEmpty) {
+                                    _inventario.remove(s);
+                                  } else {
+                                    _inventario[s] = v;
+                                  }
+                                }),
+                        ),
+                      ),
+                  const SizedBox(height: 6),
                   TextFormField(
                     controller: _precio,
                     enabled: !_busy,

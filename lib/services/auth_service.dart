@@ -31,10 +31,35 @@ void validarRegistro({
   if (nombre.trim().length < 2) {
     throw const AuthException('Escribe tu nombre.', campo: 'nombre');
   }
+  if (nombre.trim().length > 80) {
+    throw const AuthException(
+      'El nombre admite hasta 80 caracteres.',
+      campo: 'nombre',
+    );
+  }
+  if (!RegExp(r"^[\p{L} .'-]+$", unicode: true).hasMatch(nombre.trim())) {
+    throw const AuthException(
+      'El nombre solo puede tener letras, espacios y guiones.',
+      campo: 'nombre',
+    );
+  }
   validarEmail(email);
   if (password.length < minPassword) {
     throw AuthException(
       'La contraseña debe tener al menos $minPassword caracteres.',
+      campo: 'password',
+    );
+  }
+  if (password.length > 128) {
+    throw const AuthException(
+      'La contraseña admite hasta 128 caracteres.',
+      campo: 'password',
+    );
+  }
+  if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
+      !RegExp(r'\d').hasMatch(password)) {
+    throw const AuthException(
+      'Usa letras y al menos un número en la contraseña.',
       campo: 'password',
     );
   }
@@ -43,6 +68,18 @@ void validarRegistro({
 void validarEmail(String email) {
   if (!_emailValido.hasMatch(email.trim())) {
     throw const AuthException('Ingresa un correo válido.', campo: 'email');
+  }
+}
+
+void validarPasswordLogin(String password) {
+  if (password.isEmpty) {
+    throw const AuthException('Escribe tu contraseña.', campo: 'password');
+  }
+  if (password.length > 128) {
+    throw const AuthException(
+      'La contraseña admite hasta 128 caracteres.',
+      campo: 'password',
+    );
   }
 }
 
@@ -182,6 +219,7 @@ class LocalAuthService {
 
   Future<Usuario> iniciarSesion(String email, String password) async {
     validarEmail(email);
+    validarPasswordLogin(password);
     final fila = await almacen.buscarUsuario(email.trim().toLowerCase());
     final esperado = fila?['hash'] as String?;
     final calculado = _hash(password, (fila?['sal'] as String?) ?? 'AAAA');
@@ -232,6 +270,7 @@ class ComunidadAuthService {
 
   Future<Usuario> iniciarSesion(String email, String password) async {
     validarEmail(email);
+    validarPasswordLogin(password);
     try {
       await api.autenticar(email: email, password: password);
     } on ApiException catch (e) {

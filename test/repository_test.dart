@@ -18,7 +18,7 @@ void main() {
         databasePath: path,
       );
       try {
-        expect((await repository.cargarPuntos()).length, 8);
+        expect((await repository.cargarPuntos()).length, 16);
         await repository.guardarFavorita('Cala Cala', true);
         await repository.guardarFavorita('Cala Cala', true);
         final date = DateTime(2026, 12, 4, 10, 15);
@@ -31,7 +31,7 @@ void main() {
         final points = await repository.cargarPuntos();
         expect(
           points.length,
-          8,
+          16,
           reason: 'La reapertura no duplica los datos de ejemplo',
         );
         expect(points.first.estado, 'Agotado');

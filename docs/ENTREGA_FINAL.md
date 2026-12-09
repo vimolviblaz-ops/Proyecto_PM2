@@ -9,7 +9,7 @@ Equipo: Alaitz Keyra Felipez Ledezma (líder / Scrum Master), Jhoel Sebastian Mo
 | Entregable | Estado | Evidencia |
 | --- | --- | --- |
 | Aplicación completamente funcional | Listo en web y Android | `flutter build web`, `flutter build apk` |
-| MVP terminado y probado | Listo | 19 pruebas de Flutter y 4 de la API, `flutter analyze` sin incidencias |
+| MVP terminado y probado | Listo | 21 pruebas de Flutter y 4 de la API, `flutter analyze` sin incidencias |
 | Roles de usuario | Listo | Invitado, ciudadano y administrador con panel de administración (ver `README.md`) |
 | Mapas | Listo | Pantalla Mapa y mapa en Detalle (OpenStreetMap) |
 | Almacenamiento en nube | Listo (modo Comunidad) | API Node con Cloud Firestore, ver `backend/README.md` |
@@ -26,7 +26,8 @@ Equipo: Alaitz Keyra Felipez Ledezma (líder / Scrum Master), Jhoel Sebastian Mo
 2. **Registro** (*Regístrate*): nombre, correo y contraseña con barra de fuerza; paso 2, elegir zona principal. Sale el sticker «¡LISTO!».
 3. **Inicio**: «Hola, Keyra. Así está tu zona hoy». El nombre de la zona tiene una foto moviéndose dentro de las letras; al pasar el dedo las letras cambian de grosor. Cinta de insumos y resumen de la zona con barras animadas.
 4. **Puntos**: buscar «agua», abrir *Filtros*, elegir zona/insumo/estado; el contador cambia con efecto scramble.
-5. **Detalle**: la tarjeta vuela a la pantalla de detalle (Hero), el nombre entra letra por letra. Copiar teléfono, ver mapa, horario y reportes.
+5. **Detalle y mini bodega**: se despliega el toldo y aparecen los estantes por sección; tocar un estante explica si hay. Llamar a la tienda, ver reseñas, escribir una reseña con estrellas o hacer una queja (suena el aviso y entra por la derecha).
+   **Detalle**: la tarjeta vuela a la pantalla de detalle (Hero), el nombre entra letra por letra. Copiar teléfono, ver mapa, horario y reportes.
 6. **Reportar estado**: elegir *Pocos insumos*, marcar «Hay fila», escribir un comentario y enviar. Aparece «¡GRACIAS!» y el estado cambia en todas las pantallas.
 7. **Mapa**: ver todos los puntos de Cochabamba por color de estado y tocar uno.
 8. **Mis zonas**: guardar la zona (corazón). Activar modo avión: el banner pasa a «sin conexión» y los datos siguen ahí.
@@ -83,7 +84,7 @@ La versión actual es una demostración completa con datos ficticios. Para un pi
 ## 7. Verificación realizada
 
 - `flutter analyze`: sin incidencias.
-- `flutter test`: 19 de 19 pruebas aprobadas (incluye la API real con Node).
+- `flutter test`: 21 de 21 pruebas aprobadas (incluye la API real con Node).
 - `node --test` en `backend/`: 4 de 4 pruebas aprobadas, incluida la de roles.
 - `flutter build web --release`: correcto; recorrido completo probado en Chrome en móvil (412 px) y escritorio (1366 px), en claro y oscuro. Capturas en `docs/capturas/`.
 - `flutter build apk`: compilar en la laptop del equipo, donde está el SDK de Android (ver README).

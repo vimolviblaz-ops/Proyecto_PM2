@@ -2,7 +2,7 @@
 // Responsable: Alaitz Keyra Felipez Ledezma (modelo de datos, SQLite y zonas
 // favoritas sin conexión).
 //
-// Esquema SQLite (versión 4):
+// Esquema SQLite (versión 5):
 //   puntos          catálogo local con coordenadas
 //   favoritas       zonas guardadas para consultar sin conexión
 //   reportes        historial de reportes (estado, detalles y comentario)
@@ -10,6 +10,9 @@
 //   ajustes         clave/valor: sesión, tema, última sincronización
 //   cola_reportes   reportes de Comunidad pendientes de enviar
 //   cache_comunidad copia del catálogo de Comunidad para verlo sin señal
+//   resenas         estrellas y comentario de los vecinos por punto
+//   quejas          quejas formales y la respuesta del administrador
+//   notificaciones  avisos por persona, para administradores o para todos
 
 import 'dart:convert';
 
@@ -17,6 +20,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../data/demo_data.dart';
+import '../models/comunidad.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
 import '../models/usuario.dart';
@@ -87,6 +91,15 @@ abstract class AlmacenLocal {
   Future<void> quitarDeCola(int id);
   Future<void> guardarCache(List<PuntoDistribucion> puntos);
   Future<List<PuntoDistribucion>> leerCache();
+
+  // Reseñas, quejas y notificaciones (se guardan en el dispositivo).
+  Future<List<Resena>> cargarResenas();
+  Future<int> guardarResena(Resena r);
+  Future<List<Queja>> cargarQuejas();
+  Future<int> guardarQueja(Queja q);
+  Future<void> responderQueja(int id, String respuesta);
+  Future<List<Notificacion>> cargarNotificaciones();
+  Future<int> guardarNotificacion(Notificacion n);
 }
 
 void _validarZona(String zona) {
@@ -117,7 +130,7 @@ class SqliteAbastoRepository extends AbastoRepository
   final DatabaseFactory? factory;
   final String? databasePath;
   Future<Database>? _database;
-  static const version = 4;
+  static const version = 5;
 
   @override
   bool get persistente => true;
@@ -145,6 +158,7 @@ class SqliteAbastoRepository extends AbastoRepository
           if (oldVersion < 2) await _crearReportes(db, completa: false);
           if (oldVersion < 3) await _migrarV3(db);
           if (oldVersion < 4) await _migrarV4(db);
+          if (oldVersion < 5) await _migrarV5(db, nueva: false);
         },
         onCreate: (db, version) async {
           await db.execute(
@@ -154,11 +168,7 @@ class SqliteAbastoRepository extends AbastoRepository
           await _crearReportes(db, completa: true);
           await _crearTablasV3(db);
           await _migrarV4(db);
-          final batch = db.batch();
-          for (final punto in crearDatosDemo()) {
-            batch.insert('puntos', punto.toMap());
-          }
-          await batch.commit(noResult: true);
+          await _migrarV5(db, nueva: true);
         },
       ),
     );
@@ -213,6 +223,110 @@ class SqliteAbastoRepository extends AbastoRepository
   static Future<void> _migrarV4(DatabaseExecutor db) => db.execute(
     "ALTER TABLE usuarios ADD COLUMN rol TEXT NOT NULL DEFAULT 'ciudadano'",
   );
+
+  /// v4 → v5: inventario por sección, más puntos de ejemplo, reseñas,
+  /// quejas y notificaciones. Los puntos y datos existentes se conservan.
+  static Future<void> _migrarV5(
+    DatabaseExecutor db, {
+    required bool nueva,
+  }) async {
+    await db.execute(
+      "ALTER TABLE puntos ADD COLUMN inventario TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      'CREATE TABLE resenas (id INTEGER PRIMARY KEY AUTOINCREMENT, puntoId INTEGER NOT NULL, autor TEXT NOT NULL, autorId INTEGER NOT NULL DEFAULT 0, estrellas INTEGER NOT NULL CHECK(estrellas BETWEEN 1 AND 5), comentario TEXT NOT NULL, fecha TEXT NOT NULL)',
+    );
+    await db.execute(
+      "CREATE TABLE quejas (id INTEGER PRIMARY KEY AUTOINCREMENT, puntoId INTEGER NOT NULL, nombrePunto TEXT NOT NULL, autor TEXT NOT NULL, autorId INTEGER NOT NULL DEFAULT 0, motivo TEXT NOT NULL, detalle TEXT NOT NULL, fecha TEXT NOT NULL, respuesta TEXT NOT NULL DEFAULT '')",
+    );
+    await db.execute(
+      'CREATE TABLE notificaciones (id INTEGER PRIMARY KEY AUTOINCREMENT, para TEXT NOT NULL, tipo TEXT NOT NULL, titulo TEXT NOT NULL, cuerpo TEXT NOT NULL, fecha TEXT NOT NULL, puntoId INTEGER, origenId INTEGER NOT NULL DEFAULT 0, leida INTEGER NOT NULL DEFAULT 0)',
+    );
+    final demo = crearDatosDemo();
+    if (nueva) {
+      for (final p in demo) {
+        await db.insert('puntos', p.toMap());
+      }
+    } else {
+      // Solo si el catálogo es el de ejemplo se suman los puntos nuevos de
+      // ejemplo; un catálogo propio queda como estaba.
+      var deEjemplo = 0;
+      for (final p in demo.take(8)) {
+        deEjemplo += await db.update(
+          'puntos',
+          {'inventario': PuntoDistribucion.inventarioATexto(p.inventario)},
+          where: 'id = ? AND nombre = ?',
+          whereArgs: [p.id, p.nombre],
+        );
+      }
+      if (deEjemplo > 0) {
+        for (final p in demo.skip(8)) {
+          await db.insert(
+            'puntos',
+            p.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+    }
+    for (final r in crearResenasDemo()) {
+      await db.insert('resenas', r.toMap()..remove('id'));
+    }
+    for (final q in crearQuejasDemo()) {
+      await db.insert('quejas', q.toMap()..remove('id'));
+    }
+    for (final n in notificacionesDemo()) {
+      await db.insert('notificaciones', n.toMap()..remove('id'));
+    }
+  }
+
+  // ------------------------------------------------- reseñas, quejas, avisos
+
+  @override
+  Future<List<Resena>> cargarResenas() async => (await (await database).query(
+    'resenas',
+    orderBy: 'id DESC',
+  )).map(Resena.fromMap).toList();
+
+  @override
+  Future<int> guardarResena(Resena r) async {
+    if (r.estrellas < 1 || r.estrellas > 5) {
+      throw ArgumentError('Elige de 1 a 5 estrellas');
+    }
+    return (await database).insert('resenas', r.toMap()..remove('id'));
+  }
+
+  @override
+  Future<List<Queja>> cargarQuejas() async => (await (await database).query(
+    'quejas',
+    orderBy: 'id DESC',
+  )).map(Queja.fromMap).toList();
+
+  @override
+  Future<int> guardarQueja(Queja q) async =>
+      (await database).insert('quejas', q.toMap()..remove('id'));
+
+  @override
+  Future<void> responderQueja(int id, String respuesta) async {
+    await (await database).update(
+      'quejas',
+      {'respuesta': respuesta.trim()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<List<Notificacion>> cargarNotificaciones() async =>
+      (await (await database).query(
+        'notificaciones',
+        orderBy: 'id DESC',
+        limit: 200,
+      )).map(Notificacion.fromMap).toList();
+
+  @override
+  Future<int> guardarNotificacion(Notificacion n) async =>
+      (await database).insert('notificaciones', n.toMap()..remove('id'));
 
   // ---------------------------------------------------------------- catálogo
 
@@ -493,7 +607,68 @@ class SqliteAbastoRepository extends AbastoRepository
 class MemoryAbastoRepository extends AbastoRepository
     implements AlmacenLocal, GestorPuntos {
   MemoryAbastoRepository({DateTime? demoDate})
-    : _puntos = crearDatosDemo(ahora: demoDate);
+    : _puntos = crearDatosDemo(ahora: demoDate) {
+    for (final r in crearResenasDemo(ahora: demoDate)) {
+      _resenas.add(Resena.fromMap({...r.toMap(), 'id': _resenas.length + 1}));
+    }
+    for (final q in crearQuejasDemo(ahora: demoDate)) {
+      _quejas.add(Queja.fromMap({...q.toMap(), 'id': _quejas.length + 1}));
+    }
+    for (final n in notificacionesDemo(ahora: demoDate)) {
+      _avisos.add(
+        Notificacion.fromMap({...n.toMap(), 'id': _avisos.length + 1}),
+      );
+    }
+  }
+  final _resenas = <Resena>[];
+  final _quejas = <Queja>[];
+  final _avisos = <Notificacion>[];
+
+  @override
+  Future<List<Resena>> cargarResenas() async => List.of(_resenas.reversed);
+
+  @override
+  Future<int> guardarResena(Resena r) async {
+    if (r.estrellas < 1 || r.estrellas > 5) {
+      throw ArgumentError('Elige de 1 a 5 estrellas');
+    }
+    final id = _resenas.length + 1;
+    _resenas.add(Resena.fromMap({...r.toMap(), 'id': id}));
+    return id;
+  }
+
+  @override
+  Future<List<Queja>> cargarQuejas() async => List.of(_quejas.reversed);
+
+  @override
+  Future<int> guardarQueja(Queja q) async {
+    final id = _quejas.length + 1;
+    _quejas.add(Queja.fromMap({...q.toMap(), 'id': id}));
+    return id;
+  }
+
+  @override
+  Future<void> responderQueja(int id, String respuesta) async {
+    final i = _quejas.indexWhere((q) => q.id == id);
+    if (i >= 0) {
+      _quejas[i] = Queja.fromMap({
+        ..._quejas[i].toMap(),
+        'respuesta': respuesta.trim(),
+      });
+    }
+  }
+
+  @override
+  Future<List<Notificacion>> cargarNotificaciones() async =>
+      List.of(_avisos.reversed);
+
+  @override
+  Future<int> guardarNotificacion(Notificacion n) async {
+    final id = _avisos.length + 1;
+    _avisos.add(Notificacion.fromMap({...n.toMap(), 'id': id}));
+    return id;
+  }
+
   final List<PuntoDistribucion> _puntos;
   final _favoritas = <String>{};
   final _reportes = <Reporte>[];

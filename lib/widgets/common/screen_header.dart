@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../effects/blinking_cursor.dart';
 import 'highlight_title.dart';
+import '../../screens/avisos.dart';
 
 /// Indicador "01 / 05" con rayitas; la activa es más larga y de color acento.
 class StepIndicator extends StatelessWidget {
@@ -131,7 +132,16 @@ class ScreenHeader extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: trailing ?? const BrandBadge(),
+              child:
+                  trailing ??
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CampanaAvisos(),
+                      SizedBox(width: 4),
+                      BrandBadge(),
+                    ],
+                  ),
             ),
           ),
         ],

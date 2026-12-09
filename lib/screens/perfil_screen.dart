@@ -13,6 +13,7 @@ import '../widgets/effects/staggered_entrance.dart';
 import '../models/usuario.dart';
 import 'admin_screen.dart';
 import 'home_shell.dart';
+import 'tutorial_screen.dart';
 import 'login_screen.dart';
 
 const equipo = [
@@ -143,13 +144,32 @@ class PerfilScreen extends StatelessWidget {
                 ),
                 _Fila(
                   numero: '04',
+                  titulo: 'Sonido de avisos',
+                  valor: state.sonido ? 'Activado' : 'Silencio',
+                  trailing: Switch(
+                    value: state.sonido,
+                    onChanged: state.cambiarSonido,
+                  ),
+                  onTap: () => state.cambiarSonido(!state.sonido),
+                ),
+                _Fila(
+                  numero: '05',
+                  titulo: 'Ver tutorial',
+                  valor: '',
+                  onTap: () => Navigator.push(
+                    context,
+                    fadeRoute(context, const TutorialScreen()),
+                  ),
+                ),
+                _Fila(
+                  numero: '06',
                   titulo: 'Almacenamiento',
                   valor: state.esComunidad
                       ? 'API Comunidad + caché'
                       : (state.repo.persistente ? 'SQLite' : 'Memoria'),
                 ),
                 _Fila(
-                  numero: '05',
+                  numero: '07',
                   titulo: u.esInvitado ? 'Iniciar sesión' : 'Cerrar sesión',
                   valor: '',
                   peligro: !u.esInvitado,

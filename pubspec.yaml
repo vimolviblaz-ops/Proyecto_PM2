@@ -21,6 +21,8 @@ dependencies:
   latlong2: ^0.10.1
   connectivity_plus: ^7.3.2
   crypto: ^3.0.8
+  audioplayers: ^6.8.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -31,6 +33,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/photos/
+    - assets/sounds/
   fonts:
     - family: Lora
       fonts:

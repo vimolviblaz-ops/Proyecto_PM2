@@ -103,8 +103,13 @@ void main() {
       databasePath: path,
     );
     try {
-      final p = (await repo.cargarPuntos()).single;
+      final todos = await repo.cargarPuntos();
+      // Catálogo de ejemplo: se suman los 8 puntos de ejemplo nuevos.
+      expect(todos.length, 9);
+      final p = todos.first;
       expect(p.latitud, closeTo(-17.37, .01));
+      expect(p.inventario, {'Agua': 'Poco stock'});
+      expect(await repo.cargarResenas(), isNotEmpty);
       final r = (await repo.cargarReportes()).single;
       expect(r.estado, 'Agotado');
       expect(r.detalles, isEmpty);
@@ -148,7 +153,7 @@ void main() {
         );
         expect(nuevo.id, isNotNull);
         expect(nuevo.tieneUbicacion, isTrue);
-        expect((await repo.cargarPuntos()).length, 9);
+        expect((await repo.cargarPuntos()).length, 17);
         final editado = await repo.guardarPunto(
           base.copia()..nombre = 'Nombre corregido',
         );
@@ -158,7 +163,7 @@ void main() {
           'Nombre corregido',
         );
         await repo.eliminarPunto(nuevo.id!);
-        expect((await repo.cargarPuntos()).length, 8);
+        expect((await repo.cargarPuntos()).length, 16);
         await repo.actualizarRolUsuario(1, 'administrador');
         expect(
           () => repo.actualizarRolUsuario(1, 'superusuario'),

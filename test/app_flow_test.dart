@@ -2,6 +2,9 @@ import 'package:abasto_zona/database/abasto_repository.dart';
 import 'package:abasto_zona/screens/admin_screen.dart';
 import 'package:abasto_zona/screens/detalle_screen.dart';
 import 'package:abasto_zona/screens/punto_form_screen.dart';
+import 'package:abasto_zona/screens/tutorial_screen.dart';
+import 'package:abasto_zona/services/sonido.dart';
+import 'package:abasto_zona/widgets/bodega/mini_bodega.dart';
 import 'package:abasto_zona/screens/reportar_screen.dart';
 import 'package:abasto_zona/services/auth_service.dart';
 import 'package:abasto_zona/widgets/common/editor_window.dart';
@@ -59,7 +62,7 @@ void main() {
       await abrirApp(tester);
       await tocar(tester, find.text('Explorar sin cuenta'), 20);
       await irATab(tester, 'PUNTOS');
-      expect(find.text('08 / 08 puntos'), findsOneWidget);
+      expect(find.text('16 / 16 puntos'), findsOneWidget);
       expect(find.text('Registrar punto'), findsNothing);
 
       await tocar(tester, find.text('Filtros'));
@@ -67,8 +70,8 @@ void main() {
       await tocar(tester, find.widgetWithText(PillChip, 'Agua'));
       await tocar(tester, find.widgetWithText(FilledButton, ' puntos'));
       await avanzar(tester, 10);
-      expect(find.text('02 / 08 puntos'), findsOneWidget);
-      expect(find.byType(PointCard), findsNWidgets(2));
+      expect(find.text('05 / 16 puntos'), findsOneWidget);
+      expect(find.byType(PointCard), findsWidgets);
 
       await tocar(tester, find.text('Agua Andina'), 10);
       expect(find.byType(DetalleScreen), findsOneWidget);
@@ -139,26 +142,11 @@ void main() {
     expect(find.byType(AdminScreen), findsOneWidget);
 
     await tocar(tester, find.text('Registrar punto nuevo'), 15);
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Nombre del establecimiento'),
-      'Garrafas Tupuraya',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Precio referencial'),
-      '22.5',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Dirección'),
-      'Av. Tupuraya 450',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Horario de atención'),
-      'Lun–Sáb 08:00–18:00',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Teléfono de contacto'),
-      '70712345',
-    );
+    await campoForm(tester, 'Nombre del establecimiento', 'Garrafas Tupuraya');
+    await campoForm(tester, 'Precio referencial', '22.5');
+    await campoForm(tester, 'Dirección', 'Av. Tupuraya 450');
+    await campoForm(tester, 'Horario de atención', 'Lun–Sáb 08:00–18:00');
+    await campoForm(tester, 'Teléfono de contacto', '70712345');
     await tester.scrollUntilVisible(
       find.text('Guardar punto'),
       300,
@@ -173,7 +161,7 @@ void main() {
     expect(find.byType(AdminScreen), findsOneWidget);
     expect(find.text('Garrafas Tupuraya'), findsOneWidget);
     final puntos = await repo.cargarPuntos();
-    expect(puntos.length, 9);
+    expect(puntos.length, 17);
     expect(puntos.last.tieneUbicacion, isTrue);
 
     await tocar(tester, find.text('Reportes'), 10);
@@ -246,4 +234,142 @@ void main() {
       expect(tester.takeException(), isNull, reason: tab);
     }
   });
+  testWidgets(
+    'Primera vez: bienvenida con sonido y tutorial que no se repite',
+    (tester) async {
+      final repo = MemoryAbastoRepository();
+      await crearCiudadano(repo);
+      final sonido = SonidoSilencioso();
+      await abrirApp(tester, repo: repo, tutorial: true, sonido: sonido);
+      await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
+      await avanzar(tester, 10);
+      expect(find.byType(TutorialScreen), findsOneWidget);
+      expect(find.textContaining('¡Bienvenida a AbastoZona'), findsOneWidget);
+      expect(sonido.veces, greaterThan(0));
+      await tocar(tester, find.text('Siguiente'), 8);
+      expect(find.text('02 / 04'), findsOneWidget);
+      await tocar(tester, find.text('Saltar'), 10);
+      expect(find.byType(TutorialScreen), findsNothing);
+      expect(await repo.leerAjuste('tutorial_1'), '1');
+
+      await irATab(tester, 'PERFIL');
+      await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
+      await tocar(tester, find.text('Cerrar sesión'), 15);
+      await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
+      await avanzar(tester, 10);
+      expect(find.byType(TutorialScreen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Bodega, reseña, queja con aviso sonoro y respuesta del administrador',
+    (tester) async {
+      final repo = MemoryAbastoRepository();
+      await crearCiudadano(repo);
+      final sonido = SonidoSilencioso();
+      await abrirApp(tester, repo: repo, sonido: sonido);
+      await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
+      await irATab(tester, 'PUNTOS');
+      await tocar(tester, find.text('Almacén La Vecina'), 15);
+      expect(find.byType(MiniBodega), findsOneWidget);
+      expect(find.text('Limpieza'), findsOneWidget);
+      await tocar(tester, find.text('Agua'));
+      expect(find.textContaining('Hay stock de Agua'), findsOneWidget);
+
+      final detalle = find
+          .descendant(
+            of: find.byType(DetalleScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Escribir reseña'),
+        300,
+        scrollable: detalle,
+      );
+      await tocar(tester, find.text('Escribir reseña'));
+      await tocar(tester, find.text('Publicar reseña'));
+      expect(find.text('Elige de 1 a 5 estrellas.'), findsOneWidget);
+      await tocar(tester, find.bySemanticsLabel('4 estrellas'));
+      await tester.enterText(find.byType(TextField).last, 'Muy surtido');
+      await tocar(tester, find.text('Publicar reseña'), 15);
+      expect(find.text('Muy surtido'), findsOneWidget);
+
+      await tocar(tester, find.text('Hacer una queja'));
+      await tocar(tester, find.text('Enviar queja'));
+      expect(find.text('Elige el motivo de la queja.'), findsOneWidget);
+      await tocar(tester, find.text('Precio abusivo'));
+      await tester.enterText(find.byType(TextField).last, 'caro');
+      await tocar(tester, find.text('Enviar queja'));
+      expect(
+        find.text('Cuenta qué pasó en al menos 10 caracteres.'),
+        findsOneWidget,
+      );
+      final antes = sonido.veces;
+      await tester.enterText(
+        find.byType(TextField).last,
+        'El arroz costaba Bs 5 más que ayer.',
+      );
+      await tocar(tester, find.text('Enviar queja'), 15);
+      expect(sonido.veces, greaterThan(antes));
+      expect(find.textContaining('Recibimos tu queja'), findsOneWidget);
+      final queja = (await repo.cargarQuejas()).first;
+      expect(queja.motivo, 'Precio abusivo');
+
+      // El administrador responde.
+      await avanzar(tester, 55);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Volver'),
+        -400,
+        scrollable: detalle,
+      );
+      await tocar(tester, find.byTooltip('Volver'), 10);
+      await irATab(tester, 'PERFIL');
+      await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
+      await tocar(tester, find.text('Cerrar sesión'), 15);
+      await entrarLocal(
+        tester,
+        LocalAuthService.adminDemoEmail,
+        LocalAuthService.adminDemoPassword,
+      );
+      expect(find.textContaining('Bienvenida a AbastoZona'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'Avisos, \d+ sin leer')),
+        findsWidgets,
+      );
+      await irATab(tester, 'PERFIL');
+      await tocar(tester, find.text('Panel de administración'), 15);
+      await tocar(tester, find.text('Quejas'), 10);
+      await tocar(tester, find.text('Responder'), 10);
+      await tester.enterText(
+        find.byType(TextField).last,
+        'Hablamos con la tienda y corrigió el precio.',
+      );
+      await tocar(tester, find.text('Enviar respuesta'), 15);
+      expect((await repo.cargarQuejas()).first.respondida, isTrue);
+      final avisos = await repo.cargarNotificaciones();
+      expect(
+        avisos.any(
+          (n) => n.para == 'u:${queja.autorId}' && n.tipo == 'respuesta',
+        ),
+        isTrue,
+      );
+    },
+  );
+}
+
+Future<void> campoForm(WidgetTester tester, String label, String texto) async {
+  final campo = find.widgetWithText(TextFormField, label);
+  await tester.scrollUntilVisible(
+    campo,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byType(PuntoFormScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.enterText(campo, texto);
+  await tester.pump();
 }

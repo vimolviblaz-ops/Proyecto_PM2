@@ -1,10 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/demo_data.dart';
 import '../main.dart';
 import '../models/punto_distribucion.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bodega/mini_bodega.dart';
 import '../widgets/common/app_background.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/map_view.dart';
@@ -15,6 +17,7 @@ import '../widgets/common/status_pill.dart';
 import '../widgets/effects/micro.dart';
 import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import 'opiniones.dart';
 import 'punto_form_screen.dart';
 import 'reportar_screen.dart';
 import 'requiere_cuenta.dart';
@@ -123,6 +126,8 @@ class DetalleScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: Space.xl),
+                          r(MiniBodega(punto: actual)),
+                          const SizedBox(height: Space.xl),
                           r(MiniMap(punto: actual)),
                           const SizedBox(height: Space.xl),
                           r(
@@ -162,6 +167,15 @@ class DetalleScreen extends StatelessWidget {
                                 }
                               },
                               icon: Icons.copy_rounded,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          r(
+                            AppButton(
+                              label: 'Llamar a la tienda',
+                              icon: Icons.call_outlined,
+                              secondary: true,
+                              onPressed: () => llamar(context, actual.telefono),
                             ),
                           ),
                           const SizedBox(height: Space.xxl),
@@ -219,6 +233,8 @@ class DetalleScreen extends StatelessWidget {
                                 ),
                               ),
                           ],
+                          const SizedBox(height: Space.xxl),
+                          r(OpinionesSeccion(punto: actual)),
                           if (!state.repo.persistente) ...[
                             const SizedBox(height: Space.l),
                             Text(
@@ -458,5 +474,26 @@ class _Cita extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Abre el marcador del teléfono. Si el dispositivo no puede llamar (por
+/// ejemplo, un navegador de escritorio), copia el número.
+Future<void> llamar(BuildContext context, String telefono) async {
+  final numero = telefono.replaceAll(RegExp(r'[^\d+]'), '');
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri(scheme: 'tel', path: numero));
+  } catch (_) {
+    ok = false;
+  }
+  if (!ok) {
+    await Clipboard.setData(ClipboardData(text: telefono));
+    if (context.mounted) {
+      mostrarMensaje(
+        context,
+        'No se pudo abrir el teléfono aquí. Copiamos el número: $telefono',
+      );
+    }
   }
 }

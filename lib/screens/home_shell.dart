@@ -11,6 +11,7 @@ import 'inicio_screen.dart';
 import 'mapa_screen.dart';
 import 'perfil_screen.dart';
 import 'puntos_screen.dart';
+import 'tutorial_screen.dart';
 
 /// Navegación principal: barra inferior en móvil y riel lateral en pantallas
 /// anchas (web y tablet).
@@ -26,6 +27,19 @@ class HomeShell extends StatefulWidget {
 
 class HomeShellState extends State<HomeShell> {
   late int _tab = widget.initialTab;
+
+  bool _tutorialAbierto = false;
+
+  /// La primera vez que se entra con una cuenta, abre la bienvenida.
+  void _revisarTutorial(bool pendiente) {
+    if (!pendiente || _tutorialAbierto) return;
+    _tutorialAbierto = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.push(context, fadeRoute(context, const TutorialScreen()));
+      }
+    });
+  }
 
   static const _destinos = [
     ('Inicio', Icons.home_outlined, Icons.home_rounded),
@@ -44,6 +58,7 @@ class HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final ancho = MediaQuery.sizeOf(context).width >= 900;
+    _revisarTutorial(state.tutorialPendiente);
     final pantallas = [
       const InicioScreen(),
       const PuntosScreen(),

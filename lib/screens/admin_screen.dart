@@ -12,6 +12,7 @@ import '../widgets/common/pill_chip.dart';
 import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import 'opiniones.dart';
 import 'punto_form_screen.dart';
 
 /// Panel del administrador: resumen del catálogo, gestión de puntos,
@@ -109,6 +110,7 @@ class _AdminScreenState extends State<AdminScreen> {
     final secciones = switch (_seccion) {
       0 => _puntos(state.puntos),
       1 => _listaReportes(),
+      2 => const QuejasAdmin(),
       _ => _listaUsuarios(state.esComunidad, state.usuario!),
     };
 
@@ -198,6 +200,7 @@ class _AdminScreenState extends State<AdminScreen> {
                           options: const [
                             ('Puntos', Icons.storefront_outlined),
                             ('Reportes', Icons.campaign_outlined),
+                            ('Quejas', Icons.report_problem_outlined),
                             ('Usuarios', Icons.manage_accounts_outlined),
                           ],
                           value: _seccion,

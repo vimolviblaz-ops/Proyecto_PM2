@@ -4,6 +4,7 @@ import 'package:abasto_zona/database/abasto_repository.dart';
 import 'package:abasto_zona/database/http_abasto_repository.dart';
 import 'package:abasto_zona/main.dart';
 import 'package:abasto_zona/services/auth_service.dart';
+import 'package:abasto_zona/services/sonido.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -115,6 +116,8 @@ Future<void> abrirApp(
   ApiFalsa? api,
   Size size = const Size(412, 880),
   double textScale = 1,
+  bool tutorial = false,
+  Sonido? sonido,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
   addTearDown(tester.view.reset);
@@ -130,6 +133,8 @@ Future<void> abrirApp(
       conexion: const Stream.empty(),
       splash: const Duration(milliseconds: 50),
       iteracionesPbkdf2: 20,
+      tutorial: tutorial,
+      sonido: sonido ?? SonidoSilencioso(),
     ),
   );
   await avanzar(tester, 30);

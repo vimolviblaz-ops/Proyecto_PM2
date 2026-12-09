@@ -20,6 +20,11 @@ Más capturas en [docs/capturas](docs/capturas) y el detalle de la entrega en [d
 - **Reportar estado** en tres pasos (estado, detalles que viste, comentario). En Comunidad, si no hay señal, el reporte **queda en cola** y se envía al reconectar.
 - **Zonas favoritas sin conexión**: guardadas en el celular, con banner de conexión, última sincronización, deslizar para quitar y deshacer.
 - **Roles**: invitado, ciudadano y administrador (ver la tabla de abajo).
+- **Mini bodega animada**: al abrir una tienda se despliega el toldo y aparecen sus estantes por sección (gas, agua, alimentos, higiene, limpieza) con cajas del color de su disponibilidad.
+- **Llamar a la tienda**, **reseñas con estrellas** y **quejas** con motivo; el administrador las responde desde su panel.
+- **Avisos con sonido** que entran por la derecha y **campana** con contador y panel lateral: respuestas a quejas, cambios en tus zonas, reseñas y quejas nuevas (para administradores). Se pueden silenciar.
+- **Bienvenida y mini tutorial** la primera vez que entra cada cuenta (se puede volver a ver desde Perfil).
+- **Datos de prueba**: 16 puntos ficticios en 5 zonas con coordenadas, inventario por sección, 14 reseñas y 3 quejas.
 - **Panel de administración**: resumen del catálogo con contadores animados, alta, edición y retiro de puntos, todos los reportes con su autor y asignación de roles.
 - **Perfil**: rol, tema *Crema editorial* o *Terminal neón*, zona principal, historial de reportes y cierre de sesión.
 - Diseño adaptable (barra inferior en móvil, riel lateral en web), accesible con lector de pantalla, texto ampliado al 200 % y movimiento reducido.
@@ -112,13 +117,13 @@ backend/       API Node.js (SQLite o Cloud Firestore)
 | Windows / Linux | SQLite con FFI |
 | Web | SQLite WebAssembly en IndexedDB |
 
-Esquema SQLite v4: `puntos` (con coordenadas), `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
+Esquema SQLite v5: `puntos` (con coordenadas e inventario por sección), `resenas`, `quejas`, `notificaciones`, `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
 
 ## Pruebas
 
 ```bash
 flutter analyze               # sin incidencias
-flutter test                  # 19 pruebas
+flutter test                  # 21 pruebas
 cd backend && node --test     # 4 pruebas de la API
 ```
 

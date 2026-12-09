@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import 'database/abasto_repository.dart';
 import 'database/http_abasto_repository.dart';
 import 'database/local_repository.dart';
+import 'screens/avisos.dart';
 import 'screens/splash_screen.dart';
+import 'services/sonido.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
@@ -30,6 +32,8 @@ class MyApp extends StatefulWidget {
     this.conexion,
     this.splash = const Duration(milliseconds: 1800),
     this.iteracionesPbkdf2 = 12000,
+    this.sonido,
+    this.tutorial = true,
   });
 
   /// Repositorio local (por defecto SQLite). Las pruebas usan memoria.
@@ -39,12 +43,20 @@ class MyApp extends StatefulWidget {
   final Duration splash;
   final int iteracionesPbkdf2;
 
+  /// Sonido de los avisos (las pruebas pasan uno silencioso).
+  final Sonido? sonido;
+
+  /// Muestra la bienvenida y el mini tutorial la primera vez.
+  final bool tutorial;
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
   late final AppState _state;
+  late final Sonido _sonido = widget.sonido ?? SonidoAudio();
+  final _navigatorKey = GlobalKey<NavigatorState>();
   SemanticsHandle? _webSemantics;
 
   @override
@@ -56,6 +68,7 @@ class _MyAppState extends State<MyApp> {
       api: widget.api ?? HttpAbastoRepository(apiUrl),
       conexion: widget.conexion,
       iteracionesPbkdf2: widget.iteracionesPbkdf2,
+      tutorialActivo: widget.tutorial,
     );
     unawaited(_state.iniciar());
   }
@@ -85,8 +98,12 @@ class _MyAppState extends State<MyApp> {
         themeMode: _state.modoOscuro ? ThemeMode.dark : ThemeMode.light,
         themeAnimationDuration: AppMotion.theme,
         themeAnimationCurve: AppMotion.out,
-        builder: (context, child) =>
-            HeroMode(enabled: !reducirMovimiento(context), child: child!),
+        navigatorKey: _navigatorKey,
+        builder: (context, child) => AvisosHost(
+          navigatorKey: _navigatorKey,
+          sonido: _sonido,
+          child: HeroMode(enabled: !reducirMovimiento(context), child: child!),
+        ),
         home: SplashScreen(duracion: widget.splash),
       ),
     ),

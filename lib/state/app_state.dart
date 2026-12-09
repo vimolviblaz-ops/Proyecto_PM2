@@ -8,6 +8,7 @@ import '../data/catalogo.dart';
 import '../data/demo_data.dart';
 import '../database/abasto_repository.dart';
 import '../database/http_abasto_repository.dart';
+import '../models/comunidad.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
 import '../models/usuario.dart';
@@ -23,6 +24,7 @@ class AppState extends ChangeNotifier {
     required this.api,
     Stream<bool>? conexion,
     int iteracionesPbkdf2 = 12000,
+    this.tutorialActivo = true,
   }) : _local = local,
        almacen = local as AlmacenLocal {
     localAuth = LocalAuthService(almacen, iteraciones: iteracionesPbkdf2);
@@ -36,6 +38,12 @@ class AppState extends ChangeNotifier {
   }
 
   final AbastoRepository _local;
+
+  /// false en pruebas que no quieren el tutorial de bienvenida.
+  final bool tutorialActivo;
+
+  /// true justo después de entrar por primera vez con esta cuenta.
+  bool tutorialPendiente = false;
   final AlmacenLocal almacen;
   final HttpAbastoRepository api;
   late final LocalAuthService localAuth;
@@ -110,6 +118,7 @@ class AppState extends ChangeNotifier {
   Future<void> iniciar() async {
     try {
       modoOscuro = await almacen.leerAjuste('tema') == 'oscuro';
+      sonido = await almacen.leerAjuste('sonido') != 'no';
       await localAuth.asegurarAdministrador();
       usuario = await localAuth.sesionActual();
       if (usuario == null && await almacen.leerAjuste('invitado') == '1') {
@@ -129,6 +138,47 @@ class AppState extends ChangeNotifier {
     if (u.esInvitado) await almacen.guardarAjuste('invitado', '1');
     notifyListeners();
     await cargar();
+    final visto = await almacen.leerAjuste('tutorial_$_claveCuenta') == '1';
+    tutorialPendiente = tutorialActivo && !visto;
+    final n = noLeidas;
+    if (n > 0) {
+      _avisos.add(
+        Notificacion(
+          para: 'u:${u.id}',
+          tipo: 'resumen',
+          titulo: n == 1 ? 'Tienes 1 aviso nuevo' : 'Tienes $n avisos nuevos',
+          cuerpo: misNotificaciones.first.titulo,
+          fecha: DateTime.now(),
+        ),
+      );
+    }
+    if (!visto && !u.esInvitado) {
+      await notificar(
+        Notificacion(
+          para: 'u:${u.id}',
+          tipo: 'bienvenida',
+          titulo: '¡Bienvenida a AbastoZona, ${u.primerNombre}!',
+          cuerpo: u.esAdmin
+              ? 'Tienes el rol de administrador: el panel está en Perfil.'
+              : 'Guarda tus zonas y te avisaremos aquí cuando algo cambie.',
+          fecha: DateTime.now(),
+        ),
+      );
+    }
+    notifyListeners();
+  }
+
+  String get _claveCuenta =>
+      '${usuario?.esComunidad == true
+          ? 'c'
+          : usuario?.esInvitado == true
+          ? 'i'
+          : ''}${usuario?.id ?? 0}';
+
+  Future<void> marcarTutorialVisto() async {
+    tutorialPendiente = false;
+    notifyListeners();
+    await almacen.guardarAjuste('tutorial_$_claveCuenta', '1');
   }
 
   Future<void> cerrarSesion() async {
@@ -139,6 +189,7 @@ class AppState extends ChangeNotifier {
     }
     await almacen.guardarAjuste('invitado', null);
     usuario = null;
+    notificaciones = [];
     puntos = [];
     reportes = [];
     favoritas = {};
@@ -192,6 +243,7 @@ class AppState extends ChangeNotifier {
       }
       ultimaSync = DateTime.now();
       await almacen.guardarAjuste('ultima_sync', ultimaSync!.toIso8601String());
+      await _cargarComunidadLocal();
     } catch (_) {
       error = true;
       final guardada = await almacen.leerAjuste('ultima_sync');
@@ -205,7 +257,26 @@ class AppState extends ChangeNotifier {
 
   Future<void> _cargarComunidad() async {
     try {
+      final antes = {for (final p in puntos) p.id: p.estado};
       puntos = await api.cargarPuntos();
+      // Avisa de cambios en las zonas guardadas desde la última carga.
+      for (final p in puntos) {
+        final previo = antes[p.id];
+        if (previo != null &&
+            previo != p.estado &&
+            favoritas.contains(p.zona)) {
+          await notificar(
+            Notificacion(
+              para: 'u:${usuario!.id}',
+              tipo: 'zona',
+              titulo: '${p.nombre}: ${p.estado}',
+              cuerpo: 'Cambió el estado de un punto de ${p.zona}.',
+              fecha: DateTime.now(),
+              puntoId: p.id,
+            ),
+          );
+        }
+      }
       favoritas = await api.cargarFavoritas();
       reportes = await api.cargarReportes();
       desdeCache = false;
@@ -221,6 +292,184 @@ class AppState extends ChangeNotifier {
       desdeCache = true;
       enLinea = false;
       if (puntos.isEmpty) rethrow;
+    }
+  }
+
+  // ------------------------------------- reseñas, quejas y notificaciones
+  List<Resena> resenas = [];
+  List<Queja> quejas = [];
+  List<Notificacion> notificaciones = [];
+  bool sonido = true;
+  int _leidasHasta = 0;
+  final _avisos = StreamController<Notificacion>.broadcast();
+
+  /// Avisos nuevos para la persona actual: la app los muestra a la derecha
+  /// con sonido.
+  Stream<Notificacion> get avisos => _avisos.stream;
+
+  String get _claveLeidas => 'leidas_$_claveCuenta';
+
+  Future<void> _cargarComunidadLocal() async {
+    resenas = await almacen.cargarResenas();
+    quejas = await almacen.cargarQuejas();
+    notificaciones = await almacen.cargarNotificaciones();
+    _leidasHasta =
+        int.tryParse(await almacen.leerAjuste(_claveLeidas) ?? '') ?? 0;
+  }
+
+  bool _esParaMi(Notificacion n) {
+    final u = usuario;
+    if (u == null) return false;
+    return switch (n.para) {
+      'todos' => n.origenId == 0 || n.origenId != u.id,
+      'admin' => u.esAdmin,
+      _ => !u.esInvitado && n.para == 'u:${u.id}',
+    };
+  }
+
+  List<Notificacion> get misNotificaciones =>
+      notificaciones.where(_esParaMi).toList();
+
+  int get noLeidas =>
+      misNotificaciones.where((n) => (n.id ?? 0) > _leidasHasta).length;
+
+  bool esNoLeida(Notificacion n) => (n.id ?? 0) > _leidasHasta;
+
+  Future<void> marcarLeidas() async {
+    final maximo = notificaciones.fold<int>(
+      _leidasHasta,
+      (m, n) => (n.id ?? 0) > m ? n.id! : m,
+    );
+    if (maximo == _leidasHasta) return;
+    _leidasHasta = maximo;
+    notifyListeners();
+    await almacen.guardarAjuste(_claveLeidas, '$maximo');
+  }
+
+  Future<void> cambiarSonido(bool activo) async {
+    sonido = activo;
+    notifyListeners();
+    await almacen.guardarAjuste('sonido', activo ? 'si' : 'no');
+  }
+
+  /// Guarda un aviso y, si es para quien usa la app, lo muestra al momento.
+  Future<void> notificar(Notificacion n) async {
+    final id = await almacen.guardarNotificacion(n);
+    final guardada = Notificacion.fromMap({...n.toMap(), 'id': id});
+    notificaciones.insert(0, guardada);
+    notifyListeners();
+    if (_esParaMi(guardada)) _avisos.add(guardada);
+  }
+
+  List<Resena> resenasDe(int puntoId) =>
+      resenas.where((r) => r.puntoId == puntoId).toList();
+
+  double? promedioDe(int puntoId) {
+    final lista = resenasDe(puntoId);
+    if (lista.isEmpty) return null;
+    return lista.fold<int>(0, (s, r) => s + r.estrellas) / lista.length;
+  }
+
+  Future<void> resenar(
+    PuntoDistribucion punto,
+    int estrellas,
+    String comentario,
+  ) async {
+    if (!puedeParticipar) throw StateError('Crea una cuenta para opinar.');
+    final r = Resena(
+      puntoId: punto.id!,
+      autor: usuario!.primerNombre,
+      autorId: usuario!.id,
+      estrellas: estrellas,
+      comentario: comentario.trim(),
+      fecha: DateTime.now(),
+    );
+    final id = await almacen.guardarResena(r);
+    resenas.insert(0, Resena.fromMap({...r.toMap(), 'id': id}));
+    notifyListeners();
+    await notificar(
+      Notificacion(
+        para: 'admin',
+        tipo: 'resena',
+        titulo: 'Nueva reseña de $estrellas ★ en ${punto.nombre}',
+        cuerpo: comentario.trim().isEmpty
+            ? '${r.autor} calificó el punto.'
+            : '${r.autor}: «${comentario.trim()}»',
+        fecha: r.fecha,
+        puntoId: punto.id,
+        origenId: usuario!.id,
+      ),
+    );
+  }
+
+  Future<Queja> quejar(
+    PuntoDistribucion punto,
+    String motivo,
+    String detalle,
+  ) async {
+    if (!puedeParticipar) throw StateError('Crea una cuenta para quejarte.');
+    if (detalle.trim().length < 10) {
+      throw ArgumentError('Cuenta qué pasó en al menos 10 caracteres.');
+    }
+    final q = Queja(
+      puntoId: punto.id!,
+      nombrePunto: punto.nombre,
+      autor: usuario!.primerNombre,
+      autorId: usuario!.id,
+      motivo: motivo,
+      detalle: detalle.trim(),
+      fecha: DateTime.now(),
+    );
+    final id = await almacen.guardarQueja(q);
+    final guardada = Queja.fromMap({...q.toMap(), 'id': id});
+    quejas.insert(0, guardada);
+    notifyListeners();
+    await notificar(
+      Notificacion(
+        para: 'admin',
+        tipo: 'queja',
+        titulo: 'Nueva queja: $motivo',
+        cuerpo: '${q.autor} sobre ${punto.nombre}: ${q.detalle}',
+        fecha: q.fecha,
+        puntoId: punto.id,
+        origenId: usuario!.id,
+      ),
+    );
+    await notificar(
+      Notificacion(
+        para: 'u:${usuario!.id}',
+        tipo: 'acuse',
+        titulo: 'Recibimos tu queja N.º $id',
+        cuerpo: 'La revisará la administración. Te avisaremos aquí cuando respondan.',
+        fecha: DateTime.now(),
+        puntoId: punto.id,
+      ),
+    );
+    return guardada;
+  }
+
+  Future<void> responderQueja(Queja q, String respuesta) async {
+    if (!esAdmin) throw StateError('Solo un administrador puede responder.');
+    if (respuesta.trim().length < 5) {
+      throw ArgumentError('Escribe una respuesta.');
+    }
+    await almacen.responderQueja(q.id!, respuesta);
+    final i = quejas.indexWhere((x) => x.id == q.id);
+    if (i >= 0) {
+      quejas[i] = Queja.fromMap({...q.toMap(), 'respuesta': respuesta.trim()});
+    }
+    notifyListeners();
+    if (q.autorId != 0) {
+      await notificar(
+        Notificacion(
+          para: 'u:${q.autorId}',
+          tipo: 'respuesta',
+          titulo: 'Respondieron tu queja N.º ${q.id}',
+          cuerpo: respuesta.trim(),
+          fecha: DateTime.now(),
+          puntoId: q.puntoId,
+        ),
+      );
     }
   }
 
@@ -288,6 +537,20 @@ class AppState extends ChangeNotifier {
     punto.estado = real?.estado ?? estado;
     punto.ultimaActualizacion =
         real?.ultimaActualizacion ?? fecha.toIso8601String();
+    if (favoritas.contains(punto.zona) || estado == 'Agotado') {
+      await notificar(
+        Notificacion(
+          para: 'todos',
+          tipo: 'zona',
+          titulo: '${punto.nombre}: ${etiquetaCorta(estado)}',
+          cuerpo:
+              '${usuario?.primerNombre ?? 'Un vecino'} reportó un cambio en ${punto.zona}.',
+          fecha: fecha,
+          puntoId: punto.id,
+          origenId: usuario?.id ?? 0,
+        ),
+      );
+    }
     reportes.insert(
       0,
       Reporte(
@@ -371,7 +634,14 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _avisos.close();
     _conexionSub?.cancel();
     super.dispose();
   }
 }
+
+String etiquetaCorta(String estado) => switch (estado) {
+  'Poco stock' => 'pocos insumos',
+  'Agotado' => 'agotado',
+  _ => 'disponible',
+};

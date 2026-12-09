@@ -13,8 +13,12 @@ void main() {
     expect(resultado.first.nombre, 'Agua de mi Barrio');
     expect(puntos.first.id, 1);
     expect(
-      filtrarCatalogo(puntos, tipo: 'Agua', estado: 'Disponible').single.id,
-      2,
+      filtrarCatalogo(
+        puntos,
+        tipo: 'Agua',
+        estado: 'Disponible',
+      ).map((p) => p.id),
+      [2, 10],
     );
   });
 }
