@@ -10,6 +10,7 @@ import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
 import '../widgets/effects/marquee_text.dart';
 import '../widgets/effects/masked_text.dart';
+import '../widgets/effects/weight_shift_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'home_shell.dart';
 

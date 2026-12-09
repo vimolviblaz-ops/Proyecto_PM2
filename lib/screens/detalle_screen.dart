@@ -12,6 +12,7 @@ import '../widgets/common/point_card.dart';
 import '../widgets/common/ranking_bar.dart';
 import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
+import '../widgets/effects/micro.dart';
 import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'punto_form_screen.dart';
@@ -182,14 +183,17 @@ class DetalleScreen extends StatelessWidget {
                           else
                             for (final (k, e) in estados.indexed) ...[
                               r(
-                                RankingBar(
-                                  label: etiquetaEstado(e),
-                                  value: (conteo[e]! * 100 / totalReportes)
-                                      .round(),
-                                  max: 100,
-                                  suffix: ' %',
-                                  color: p.estado(e),
-                                  index: k,
+                                Discarded(
+                                  discarded: conteo[e] == 0,
+                                  child: RankingBar(
+                                    label: etiquetaEstado(e),
+                                    value: (conteo[e]! * 100 / totalReportes)
+                                        .round(),
+                                    max: 100,
+                                    suffix: ' %',
+                                    color: p.estado(e),
+                                    index: k,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 12),
