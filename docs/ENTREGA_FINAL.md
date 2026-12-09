@@ -74,8 +74,9 @@ La versión actual es una demostración completa con datos ficticios. Para un pi
 | Datos reales | Lista oficial de distribuidores por zona (YPFB, EPSAS/SEMAPA, mercados) y quién la mantiene | Coordinación |
 | Hosting de la API | Cloud Run o similar, con HTTPS y dominio | Plan gratuito al inicio; pago por uso al crecer |
 | Firebase | Plan Blaze (pago por uso) para Firestore en producción y copias de seguridad | Bajo con pocos miles de usuarios |
+| Web pública | Ya preparada: al fusionar en `main`, el flujo `.github/workflows/pages.yml` publica la web en GitHub Pages (activar una vez en *Settings → Pages → GitHub Actions*). Para dominio propio, Firebase Hosting o Netlify con `tool/compilar_web.sh` | Gratuito |
 | Mapa | Para mucho tráfico, un proveedor de teselas con plan comercial (MapTiler, Stadia) o servidor propio | Desde planes gratuitos con límite |
-| Publicación Android | Cuenta de Google Play Console, firma de la app y cambio del identificador a `bo.gob.…` o `com.univalle.abastozona` | Pago único de 25 USD |
+| Publicación Android | Cuenta de Google Play Console y keystore propio. El identificador ya es `bo.edu.univalle.abastozona` y la firma de publicación se activa con `android/key.properties` (ver `android/key.properties.example`) | Pago único de 25 USD |
 | Moderación | Verificación de establecimientos, reportes falsos, términos de uso y privacidad | Coordinación |
 | Notificaciones | Aviso cuando llega abastecimiento a una zona favorita (Firebase Cloud Messaging) | Gratuito |
 

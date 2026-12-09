@@ -1,0 +1,7 @@
+# Copia este archivo como key.properties (no se sube a Git) y completa los datos.
+# Crear el keystore una sola vez:
+#   keytool -genkey -v -keystore abastozona.jks -keyalg RSA -keysize 2048 -validity 10000 -alias abastozona
+storeFile=../abastozona.jks
+storePassword=
+keyAlias=abastozona
+keyPassword=

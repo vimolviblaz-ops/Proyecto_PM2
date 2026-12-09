@@ -73,6 +73,19 @@ ABASTO_STORAGE=firestore FIREBASE_PROJECT_ID=abastozona node backend/server.mjs
 
 Para apuntar la app a otra API: `flutter run --dart-define=API_URL=https://tu-servicio`. Detalles del contrato y de Firestore en [backend/README.md](backend/README.md).
 
+### Publicar la web
+
+```bash
+tool/compilar_web.sh                          # build/web listo para cualquier hosting estático
+tool/compilar_web.sh --base-href /Proyecto_PM2/   # para GitHub Pages
+```
+
+En Windows, `COMPILAR_WEB.ps1` hace lo mismo. Al fusionar en `main`, GitHub Actions publica la web en GitHub Pages (`.github/workflows/pages.yml`) y en cada PR corre el análisis y las pruebas (`ci.yml`).
+
+### APK de publicación
+
+Copia `android/key.properties.example` como `android/key.properties`, crea el keystore con el comando que trae y ejecuta `flutter build apk --release`. Sin ese archivo el APK se firma con la clave de depuración (sirve para probar, no para Google Play).
+
 ## Arquitectura
 
 ```

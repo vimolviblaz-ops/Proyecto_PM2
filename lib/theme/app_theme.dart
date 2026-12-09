@@ -50,7 +50,11 @@ ThemeData buildTheme(Palette p) {
     fontFamily: AppFonts.inter,
     textTheme: buildTextTheme(p),
     extensions: [p],
-    splashFactory: InkSparkle.splashFactory,
+    // En hostings que no sirven archivos .frag (vista previa web) se compila
+    // con --dart-define=SIN_SHADERS=true y se usa la onda clásica.
+    splashFactory: const bool.fromEnvironment('SIN_SHADERS')
+        ? InkRipple.splashFactory
+        : InkSparkle.splashFactory,
     dividerTheme: DividerThemeData(color: p.border, thickness: 1, space: 1),
     iconTheme: IconThemeData(color: p.textPrimary, size: 20),
     appBarTheme: AppBarTheme(
