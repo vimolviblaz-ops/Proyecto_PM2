@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/punto_distribucion.dart';
 import '../../theme/app_theme.dart';
 import '../common/status_pill.dart';
+import 'escena_bodega.dart';
 
 IconData iconoSeccion(String s) => switch (s) {
   'Gas GLP' => Icons.local_fire_department_outlined,
@@ -31,13 +32,19 @@ class MiniBodega extends StatefulWidget {
   State<MiniBodega> createState() => _MiniBodegaState();
 }
 
-class _MiniBodegaState extends State<MiniBodega>
-    with SingleTickerProviderStateMixin {
+class _MiniBodegaState extends State<MiniBodega> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 2600),
+  );
+  // Vida de la escena: la vendedora respira y saluda, la lámpara titila y
+  // el polvo flota en la luz.
+  late final AnimationController _vida = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
   );
   String? _abierta;
+  Offset _inclinacion = Offset.zero;
 
   @override
   void didChangeDependencies() {
@@ -47,6 +54,7 @@ class _MiniBodegaState extends State<MiniBodega>
         _c.value = 1;
       } else {
         _c.forward();
+        _vida.repeat();
       }
     }
   }
@@ -54,6 +62,7 @@ class _MiniBodegaState extends State<MiniBodega>
   @override
   void dispose() {
     _c.dispose();
+    _vida.dispose();
     super.dispose();
   }
 
@@ -70,8 +79,7 @@ class _MiniBodegaState extends State<MiniBodega>
     final noVende = seccionesBodega
         .where((s) => !secciones.any((x) => x.$1 == s))
         .toList();
-    final toldo = _tramo(0, .35);
-    final letrero = _tramo(.2, .45);
+    final letrero = _tramo(.35, .55);
 
     return Semantics(
       container: true,
@@ -88,20 +96,60 @@ class _MiniBodegaState extends State<MiniBodega>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Toldo que se desenrolla.
-            AnimatedBuilder(
-              animation: toldo,
-              builder: (_, _) => ClipRect(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: toldo.value,
-                  child: SizedBox(
-                    height: 46,
-                    width: double.infinity,
-                    child: CustomPaint(
-                      painter: _Toldo(
-                        a: p.accent,
-                        b: p.dark ? p.surfaceElevated : Colors.white,
+            // La tienda en 3D: se abre la puerta, se enciende la lámpara,
+            // la vendedora saluda y los productos caen a sus repisas. Con el
+            // mouse encima la escena gira un poco, como mirarla de costado.
+            MouseRegion(
+              onHover: (ev) {
+                final box = context.findRenderObject() as RenderBox?;
+                if (box == null || !box.hasSize) return;
+                setState(
+                  () => _inclinacion = Offset(
+                    ev.localPosition.dx / box.size.width - .5,
+                    ev.localPosition.dy / 240 - .5,
+                  ),
+                );
+              },
+              onExit: (_) => setState(() => _inclinacion = Offset.zero),
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_c, _vida]),
+                builder: (context, child) {
+                  final e = Curves.easeOutCubic.transform(_c.value);
+                  final vaiven = math.sin(_vida.value * 2 * math.pi) * .025;
+                  final m = Matrix4.identity()
+                    ..setEntry(3, 2, .0011)
+                    ..rotateX(-.06 * (1 - e) + _inclinacion.dy * .12)
+                    ..rotateY(vaiven + _inclinacion.dx * .16)
+                    ..scaleByDouble(.9 + .1 * e, .9 + .1 * e, 1, 1);
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: m,
+                    child: child,
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(Space.rCard - 4),
+                        child: LayoutBuilder(
+                          builder: (context, c) => SizedBox(
+                            width: double.infinity,
+                            height: c.maxWidth * 225 / 400,
+                            child: CustomPaint(
+                              painter: EscenaBodegaPainter(
+                                secciones: secciones,
+                                entrada: _c,
+                                vida: _vida,
+                                oscuro: p.dark,
+                                acento: p.accent,
+                                colorEstado: p.estado,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -152,8 +200,8 @@ class _MiniBodegaState extends State<MiniBodega>
                             principal: s.$1 == widget.punto.seccionPrincipal,
                             abierto: _abierta == s.$1,
                             aparicion: _tramo(
-                              (.35 + i * .1).clamp(0, .8),
-                              (.65 + i * .1).clamp(0, 1),
+                              (.5 + i * .08).clamp(0, .85),
+                              (.75 + i * .06).clamp(0, 1),
                             ),
                             onTap: () => setState(
                               () => _abierta = _abierta == s.$1 ? null : s.$1,
@@ -253,11 +301,15 @@ class _Estante extends StatelessWidget {
                                               .clamp(0, 1),
                                         )),
                               ),
-                              child: _Caja(
-                                llena: k < llenas,
-                                color: color,
-                                borde: p.border,
-                                alto: 18.0 + (k.isEven ? 4 : 0),
+                              child: SizedBox(
+                                height: 34,
+                                child: CustomPaint(
+                                  painter: ProductoPainter(
+                                    seccion: seccion,
+                                    lleno: k < llenas,
+                                    hueco: p.border,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -268,11 +320,25 @@ class _Estante extends StatelessWidget {
                   ),
                   // La repisa.
                   Container(
-                    height: 5,
-                    margin: const EdgeInsets.only(top: 2),
+                    height: 7,
                     decoration: BoxDecoration(
-                      color: p.textPrimary.withValues(alpha: .7),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(3),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFFC79A6B),
+                          Color(0xFF8A5E3B),
+                          Color(0xFF5A3A22),
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .25),
+                          blurRadius: 6,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
                     ),
                   ),
                   AnimatedSize(
@@ -300,63 +366,4 @@ class _Estante extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Caja extends StatelessWidget {
-  const _Caja({
-    required this.llena,
-    required this.color,
-    required this.borde,
-    required this.alto,
-  });
-  final bool llena;
-  final Color color, borde;
-  final double alto;
-  @override
-  Widget build(BuildContext context) => Container(
-    height: alto,
-    decoration: BoxDecoration(
-      color: llena ? color : Colors.transparent,
-      borderRadius: BorderRadius.circular(4),
-      border: Border.all(color: llena ? color : borde, width: llena ? 0 : 1.2),
-      gradient: llena
-          ? LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [color.withValues(alpha: .85), color],
-            )
-          : null,
-    ),
-  );
-}
-
-/// Toldo a rayas con borde festoneado.
-class _Toldo extends CustomPainter {
-  const _Toldo({required this.a, required this.b});
-  final Color a, b;
-  @override
-  void paint(Canvas canvas, Size size) {
-    const franjas = 10;
-    final ancho = size.width / franjas;
-    final cuerpo = size.height - 10;
-    for (var i = 0; i < franjas; i++) {
-      final paint = Paint()..color = i.isEven ? a : b;
-      final x = i * ancho;
-      canvas.drawRect(Rect.fromLTWH(x, 0, ancho + .5, cuerpo), paint);
-      canvas.drawArc(
-        Rect.fromLTWH(x, cuerpo - 10, ancho, 20),
-        0,
-        math.pi,
-        true,
-        paint,
-      );
-    }
-    canvas.drawRect(
-      Rect.fromLTWH(0, cuerpo - 1, size.width, 1),
-      Paint()..color = Colors.black.withValues(alpha: .08),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Toldo old) => old.a != a || old.b != b;
 }
