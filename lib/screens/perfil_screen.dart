@@ -580,7 +580,13 @@ class _Etiqueta extends StatelessWidget {
             children: [
               Icon(icono, size: 15, color: color),
               const SizedBox(width: 6),
-              Text(t.caps(texto), style: t.label(color: color)),
+              Flexible(
+                child: Text(
+                  t.caps(texto),
+                  style: t.label(color: color),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               if (onTap != null) ...[
                 const SizedBox(width: 2),
                 Icon(Icons.expand_more_rounded, size: 15, color: color),
