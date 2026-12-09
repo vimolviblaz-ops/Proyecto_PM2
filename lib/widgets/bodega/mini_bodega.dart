@@ -6,6 +6,9 @@ import '../../models/punto_distribucion.dart';
 import '../../theme/app_theme.dart';
 import '../common/status_pill.dart';
 import 'escena_bodega.dart';
+import 'vista3d.dart';
+
+import 'dart:async';
 
 IconData iconoSeccion(String s) => switch (s) {
   'Gas GLP' => Icons.local_fire_department_outlined,
@@ -46,6 +49,150 @@ class _MiniBodegaState extends State<MiniBodega> with TickerProviderStateMixin {
   String? _abierta;
   Offset _inclinacion = Offset.zero;
 
+  // Tienda en 3D real (solo web): se muestra cuando la escena avisa que
+  // está lista; si no llega a cargar, queda la escena dibujada.
+  bool _falla3D = false;
+  bool _listo3D = false;
+  Timer? _espera3D;
+  bool get _usar3D => hay3D && !_falla3D;
+
+  String _url3D(BuildContext context, List<(String, String)> secciones) {
+    final p = context.palette;
+    final hex = p.accent
+        .toARGB32()
+        .toRadixString(16)
+        .padLeft(8, '0')
+        .substring(2);
+    return Uri(
+      path: 'bodega3d/index.html',
+      queryParameters: {
+        's': secciones.map((s) => '${s.$1}:${s.$2}').join('|'),
+        if (p.dark) 'oscuro': '1',
+        'acento': hex,
+        if (reducirMovimiento(context)) 'quieto': '1',
+      },
+    ).toString();
+  }
+
+  void _evento3D(Evento3D e) {
+    if (!mounted) return;
+    switch (e) {
+      case Listo3D():
+        _espera3D?.cancel();
+        setState(() => _listo3D = true);
+      case Error3D():
+        setState(() => _falla3D = true);
+      case Scroll3D(:final dy):
+        final pos = Scrollable.maybeOf(context)?.position;
+        if (pos != null) {
+          pos.jumpTo(
+            (pos.pixels + dy).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+          );
+        }
+    }
+  }
+
+  Widget _escena3D(BuildContext context, List<(String, String)> secciones) {
+    final p = context.palette;
+    _espera3D ??= Timer(const Duration(seconds: 20), () {
+      if (mounted && !_listo3D) setState(() => _falla3D = true);
+    });
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Space.rCard - 4),
+            child: LayoutBuilder(
+              builder: (context, c) => SizedBox(
+                width: double.infinity,
+                height: (c.maxWidth * 9 / 16).clamp(220, 506),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    vista3D(
+                      url: _url3D(context, secciones),
+                      alEvento: _evento3D,
+                    ),
+                    // Mientras carga se ve la tienda dibujada encima.
+                    IgnorePointer(
+                      ignoring: _listo3D,
+                      child: AnimatedOpacity(
+                        opacity: _listo3D ? 0 : 1,
+                        duration: motion(context, AppMotion.slow),
+                        child: CustomPaint(
+                          painter: EscenaBodegaPainter(
+                            secciones: secciones,
+                            entrada: _c,
+                            vida: _vida,
+                            oscuro: p.dark,
+                            acento: p.accent,
+                            colorEstado: p.estado,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!_listo3D)
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .55),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Text(
+                              'Cargando tienda en 3D…',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_listo3D)
+                      Positioned(
+                        left: 10,
+                        bottom: 10,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: .45),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                'Arrastra para girar',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -63,6 +210,7 @@ class _MiniBodegaState extends State<MiniBodega> with TickerProviderStateMixin {
   void dispose() {
     _c.dispose();
     _vida.dispose();
+    _espera3D?.cancel();
     super.dispose();
   }
 
@@ -99,53 +247,57 @@ class _MiniBodegaState extends State<MiniBodega> with TickerProviderStateMixin {
             // La tienda en 3D: se abre la puerta, se enciende la lámpara,
             // la vendedora saluda y los productos caen a sus repisas. Con el
             // mouse encima la escena gira un poco, como mirarla de costado.
-            MouseRegion(
-              onHover: (ev) {
-                final box = context.findRenderObject() as RenderBox?;
-                if (box == null || !box.hasSize) return;
-                setState(
-                  () => _inclinacion = Offset(
-                    ev.localPosition.dx / box.size.width - .5,
-                    ev.localPosition.dy / 240 - .5,
-                  ),
-                );
-              },
-              onExit: (_) => setState(() => _inclinacion = Offset.zero),
-              child: AnimatedBuilder(
-                animation: Listenable.merge([_c, _vida]),
-                builder: (context, child) {
-                  final e = Curves.easeOutCubic.transform(_c.value);
-                  final vaiven = math.sin(_vida.value * 2 * math.pi) * .025;
-                  final m = Matrix4.identity()
-                    ..setEntry(3, 2, .0011)
-                    ..rotateX(-.06 * (1 - e) + _inclinacion.dy * .12)
-                    ..rotateY(vaiven + _inclinacion.dx * .16)
-                    ..scaleByDouble(.9 + .1 * e, .9 + .1 * e, 1, 1);
-                  return Transform(
-                    alignment: Alignment.center,
-                    transform: m,
-                    child: child,
+            if (_usar3D)
+              _escena3D(context, secciones)
+            else
+              MouseRegion(
+                onHover: (ev) {
+                  final box = context.findRenderObject() as RenderBox?;
+                  if (box == null || !box.hasSize) return;
+                  setState(
+                    () => _inclinacion = Offset(
+                      ev.localPosition.dx / box.size.width - .5,
+                      ev.localPosition.dy / 240 - .5,
+                    ),
                   );
                 },
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 620),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(Space.rCard - 4),
-                        child: LayoutBuilder(
-                          builder: (context, c) => SizedBox(
-                            width: double.infinity,
-                            height: c.maxWidth * 225 / 400,
-                            child: CustomPaint(
-                              painter: EscenaBodegaPainter(
-                                secciones: secciones,
-                                entrada: _c,
-                                vida: _vida,
-                                oscuro: p.dark,
-                                acento: p.accent,
-                                colorEstado: p.estado,
+                onExit: (_) => setState(() => _inclinacion = Offset.zero),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_c, _vida]),
+                  builder: (context, child) {
+                    final e = Curves.easeOutCubic.transform(_c.value);
+                    final vaiven = math.sin(_vida.value * 2 * math.pi) * .025;
+                    final m = Matrix4.identity()
+                      ..setEntry(3, 2, .0011)
+                      ..rotateX(-.06 * (1 - e) + _inclinacion.dy * .12)
+                      ..rotateY(vaiven + _inclinacion.dx * .16)
+                      ..scaleByDouble(.9 + .1 * e, .9 + .1 * e, 1, 1);
+                    return Transform(
+                      alignment: Alignment.center,
+                      transform: m,
+                      child: child,
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(Space.rCard - 4),
+                          child: LayoutBuilder(
+                            builder: (context, c) => SizedBox(
+                              width: double.infinity,
+                              height: c.maxWidth * 225 / 400,
+                              child: CustomPaint(
+                                painter: EscenaBodegaPainter(
+                                  secciones: secciones,
+                                  entrada: _c,
+                                  vida: _vida,
+                                  oscuro: p.dark,
+                                  acento: p.accent,
+                                  colorEstado: p.estado,
+                                ),
                               ),
                             ),
                           ),
@@ -155,7 +307,6 @@ class _MiniBodegaState extends State<MiniBodega> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-            ),
             FadeTransition(
               opacity: letrero,
               child: SlideTransition(
