@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:abasto_zona/database/abasto_repository.dart';
+import 'package:abasto_zona/models/punto_distribucion.dart';
 import 'package:abasto_zona/models/reporte.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -109,8 +110,63 @@ void main() {
       expect(r.detalles, isEmpty);
       expect(await repo.cargarFavoritas(), {'Cala Cala'});
       expect(await repo.leerAjuste('x'), isNull);
+      final id = await repo.crearUsuario({
+        'nombre': 'Vecina',
+        'email': 'vecina@correo.com',
+        'hash': 'h',
+        'sal': 's',
+        'zona': 'Centro',
+        'creado': '2026-12-09',
+      });
+      expect((await repo.usuarioPorId(id!))!['rol'], 'ciudadano');
     } finally {
       await repo.close();
     }
   });
+
+  test(
+    'v4: el administrador registra, edita y retira puntos en SQLite',
+    () async {
+      final repo = SqliteAbastoRepository(
+        factory: databaseFactoryFfi,
+        databasePath: '${directory.path}/admin.db',
+      );
+      try {
+        final base = (await repo.cargarPuntos()).first;
+        final nuevo = await repo.guardarPunto(
+          PuntoDistribucion(
+            nombre: 'Agua Tupuraya',
+            zona: 'Centro',
+            tipoInsumo: 'Agua',
+            estado: 'Disponible',
+            precio: 12,
+            horario: '08:00–18:00',
+            direccion: 'Av. Tupuraya 450',
+            telefono: '70712345',
+            ultimaActualizacion: '2026-12-09T08:00:00.000',
+          ),
+        );
+        expect(nuevo.id, isNotNull);
+        expect(nuevo.tieneUbicacion, isTrue);
+        expect((await repo.cargarPuntos()).length, 9);
+        final editado = await repo.guardarPunto(
+          base.copia()..nombre = 'Nombre corregido',
+        );
+        expect(editado.latitud, base.latitud);
+        expect(
+          (await repo.cargarPuntos()).firstWhere((p) => p.id == base.id).nombre,
+          'Nombre corregido',
+        );
+        await repo.eliminarPunto(nuevo.id!);
+        expect((await repo.cargarPuntos()).length, 8);
+        await repo.actualizarRolUsuario(1, 'administrador');
+        expect(
+          () => repo.actualizarRolUsuario(1, 'superusuario'),
+          throwsArgumentError,
+        );
+      } finally {
+        await repo.close();
+      }
+    },
+  );
 }

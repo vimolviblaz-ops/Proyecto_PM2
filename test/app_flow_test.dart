@@ -1,6 +1,9 @@
 import 'package:abasto_zona/database/abasto_repository.dart';
+import 'package:abasto_zona/screens/admin_screen.dart';
 import 'package:abasto_zona/screens/detalle_screen.dart';
+import 'package:abasto_zona/screens/punto_form_screen.dart';
 import 'package:abasto_zona/screens/reportar_screen.dart';
+import 'package:abasto_zona/services/auth_service.dart';
 import 'package:abasto_zona/widgets/common/editor_window.dart';
 import 'package:abasto_zona/widgets/common/pill_chip.dart';
 import 'package:abasto_zona/widgets/common/point_card.dart';
@@ -51,12 +54,13 @@ void main() {
   });
 
   testWidgets(
-    'Invitado filtra, abre detalle, reporta en 3 pasos y guarda zona',
+    'Invitado filtra y consulta, pero necesita cuenta para reportar',
     (tester) async {
       await abrirApp(tester);
       await tocar(tester, find.text('Explorar sin cuenta'), 20);
       await irATab(tester, 'PUNTOS');
       expect(find.text('08 / 08 puntos'), findsOneWidget);
+      expect(find.text('Registrar punto'), findsNothing);
 
       await tocar(tester, find.text('Filtros'));
       expect(find.text('Filtra por lo que necesitas'), findsOneWidget);
@@ -69,31 +73,119 @@ void main() {
       await tocar(tester, find.text('Agua Andina'), 10);
       expect(find.byType(DetalleScreen), findsOneWidget);
       await tocar(tester, find.text('Reportar estado'));
-      expect(find.byType(ReportarScreen), findsOneWidget);
-      await tocar(tester, find.text('Agotado'));
-      await tocar(tester, find.text('Continuar'));
-      await tocar(tester, find.text('Hay fila'));
-      expect(find.text('1/8'), findsOneWidget);
-      await tocar(tester, find.text('Continuar'));
-      await tester.enterText(find.byType(TextField).first, 'Se acabó a las 10');
-      await tocar(tester, find.text('Enviar reporte'), 8);
-      expect(find.text('¡GRACIAS!'), findsOneWidget);
-      await avanzar(tester, 25);
-      expect(find.byType(DetalleScreen), findsOneWidget);
-      expect(find.text('«Se acabó a las 10»'), findsOneWidget);
-
+      expect(find.text('Necesitas una cuenta'), findsOneWidget);
+      expect(find.byType(ReportarScreen), findsNothing);
+      await tocar(tester, find.text('Seguir mirando'));
       await tocar(tester, find.byTooltip('Guardar Queru Queru en favoritas'));
-      expect(
-        find.text('Queru Queru guardada para ver sin conexión'),
-        findsOneWidget,
-      );
-      await tocar(tester, find.byTooltip('Volver'));
-      await avanzar(tester, 10);
-      await irATab(tester, 'MIS ZONAS');
-      expect(find.text('GUARDADA'), findsOneWidget);
-      expect(find.text('Queru Queru'), findsWidgets);
+      expect(find.text('Necesitas una cuenta'), findsOneWidget);
+      await tocar(tester, find.text('Seguir mirando'));
+      expect(find.byType(DetalleScreen), findsOneWidget);
     },
   );
+
+  testWidgets('Ciudadano reporta en 3 pasos y guarda zona', (tester) async {
+    final repo = MemoryAbastoRepository();
+    await crearCiudadano(repo);
+    await abrirApp(tester, repo: repo);
+    await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
+    expect(find.textContaining('Hola, Jhoel'), findsOneWidget);
+    await irATab(tester, 'PUNTOS');
+    expect(find.text('Registrar punto'), findsNothing);
+
+    await tocar(tester, find.text('Agua Andina'), 10);
+    await tocar(tester, find.text('Reportar estado'));
+    expect(find.byType(ReportarScreen), findsOneWidget);
+    await tocar(tester, find.text('Agotado'));
+    await tocar(tester, find.text('Continuar'));
+    await tocar(tester, find.text('Hay fila'));
+    expect(find.text('1/8'), findsOneWidget);
+    await tocar(tester, find.text('Continuar'));
+    await tester.enterText(find.byType(TextField).first, 'Se acabó a las 10');
+    await tocar(tester, find.text('Enviar reporte'), 8);
+    expect(find.text('¡GRACIAS!'), findsOneWidget);
+    await avanzar(tester, 25);
+    expect(find.byType(DetalleScreen), findsOneWidget);
+    expect(find.text('«Se acabó a las 10»'), findsOneWidget);
+
+    await tocar(tester, find.byTooltip('Guardar Queru Queru en favoritas'));
+    expect(
+      find.text('Queru Queru guardada para ver sin conexión'),
+      findsOneWidget,
+    );
+    await tocar(tester, find.byTooltip('Volver'));
+    await avanzar(tester, 10);
+    await irATab(tester, 'MIS ZONAS');
+    expect(find.text('GUARDADA'), findsOneWidget);
+    expect(find.text('Queru Queru'), findsWidgets);
+    await irATab(tester, 'PERFIL');
+    expect(find.text('ROL · CIUDADANO'), findsOneWidget);
+    expect(find.text('Panel de administración'), findsNothing);
+  });
+
+  testWidgets('Administrador registra un punto, ve reportes y asigna roles', (
+    tester,
+  ) async {
+    final repo = MemoryAbastoRepository();
+    await crearCiudadano(repo);
+    await abrirApp(tester, repo: repo);
+    await entrarLocal(
+      tester,
+      LocalAuthService.adminDemoEmail,
+      LocalAuthService.adminDemoPassword,
+    );
+    await irATab(tester, 'PERFIL');
+    expect(find.text('ROL · ADMINISTRADOR'), findsOneWidget);
+    await tocar(tester, find.text('Panel de administración'), 15);
+    expect(find.byType(AdminScreen), findsOneWidget);
+
+    await tocar(tester, find.text('Registrar punto nuevo'), 15);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nombre del establecimiento'),
+      'Garrafas Tupuraya',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Precio referencial'),
+      '22.5',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Dirección'),
+      'Av. Tupuraya 450',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Horario de atención'),
+      'Lun–Sáb 08:00–18:00',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Teléfono de contacto'),
+      '70712345',
+    );
+    await tester.scrollUntilVisible(
+      find.text('Guardar punto'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(PuntoFormScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tocar(tester, find.text('Guardar punto'), 20);
+    expect(find.byType(AdminScreen), findsOneWidget);
+    expect(find.text('Garrafas Tupuraya'), findsOneWidget);
+    final puntos = await repo.cargarPuntos();
+    expect(puntos.length, 9);
+    expect(puntos.last.tieneUbicacion, isTrue);
+
+    await tocar(tester, find.text('Reportes'), 10);
+    expect(find.text('Todavía nadie reportó un estado.'), findsOneWidget);
+
+    await tocar(tester, find.text('Usuarios'), 10);
+    expect(find.text('Administración AbastoZona (tú)'), findsOneWidget);
+    await tocar(tester, find.widgetWithText(PillChip, 'Administrador').first);
+    expect(find.text('Jhoel ahora es Administrador'), findsOneWidget);
+    final jhoel = await repo.buscarUsuario('jhoel@correo.com');
+    expect(jhoel!['rol'], 'administrador');
+  });
 
   testWidgets('El tema Terminal neón se activa desde Perfil y se recuerda', (
     tester,

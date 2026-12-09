@@ -63,9 +63,54 @@ class AppState extends ChangeNotifier {
   AbastoRepository get repo => usuario?.esComunidad == true ? api : _local;
   bool get esComunidad => usuario?.esComunidad == true;
 
+  // ---------------------------------------------------------------- roles
+  bool get esAdmin => usuario?.esAdmin == true;
+  bool get esInvitado => usuario?.esInvitado ?? true;
+
+  /// Reportar y guardar zonas requiere cuenta (ciudadano o administrador).
+  bool get puedeParticipar => !esInvitado;
+
+  /// Registrar puntos: el administrador siempre; en Comunidad también los
+  /// ciudadanos (comerciantes y distribuidores registran su propio punto).
+  bool get puedeRegistrarPuntos => esAdmin || (esComunidad && !esInvitado);
+
+  bool puedeGestionar(PuntoDistribucion p) =>
+      esComunidad ? api.puedeEditar(p) : esAdmin;
+
+  GestorPuntos get gestor => esComunidad ? api : _local as GestorPuntos;
+
+  Future<PuntoDistribucion> guardarPunto(PuntoDistribucion p) async {
+    if (!puedeRegistrarPuntos || (p.id != null && !puedeGestionar(p))) {
+      throw StateError('No tienes permiso para modificar este punto.');
+    }
+    final guardado = await gestor.guardarPunto(p);
+    await cargar();
+    return guardado;
+  }
+
+  Future<void> eliminarPunto(PuntoDistribucion p) async {
+    if (!puedeGestionar(p)) {
+      throw StateError('No tienes permiso para retirar este punto.');
+    }
+    await gestor.eliminarPunto(p.id!);
+    await cargar();
+  }
+
+  /// Reportes de todos los usuarios, para el panel del administrador.
+  Future<List<Reporte>> reportesAdmin() async {
+    if (!esAdmin) return [];
+    return esComunidad ? api.reportesAdmin() : _local.cargarReportes();
+  }
+
+  Future<List<Usuario>> usuariosLocales() => localAuth.usuarios();
+
+  Future<void> cambiarRol(int id, String rol) =>
+      localAuth.cambiarRol(usuario!, id, rol);
+
   Future<void> iniciar() async {
     try {
       modoOscuro = await almacen.leerAjuste('tema') == 'oscuro';
+      await localAuth.asegurarAdministrador();
       usuario = await localAuth.sesionActual();
       if (usuario == null && await almacen.leerAjuste('invitado') == '1') {
         usuario = Usuario.invitado.copyWith(
@@ -196,6 +241,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleFavorita(String zona) async {
+    if (!puedeParticipar) {
+      throw StateError('Crea una cuenta para guardar zonas.');
+    }
     final valor = !favoritas.contains(zona);
     await repo.guardarFavorita(zona, valor);
     valor ? favoritas.add(zona) : favoritas.remove(zona);
@@ -210,6 +258,7 @@ class AppState extends ChangeNotifier {
     String estado,
     DetalleReporte detalle,
   ) async {
+    if (!puedeParticipar) throw StateError('Crea una cuenta para reportar.');
     final fecha = DateTime.now();
     var resultado = ResultadoReporte.enviado;
     try {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:abasto_zona/database/abasto_repository.dart';
 import 'package:abasto_zona/database/http_abasto_repository.dart';
 import 'package:abasto_zona/main.dart';
+import 'package:abasto_zona/services/auth_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -170,4 +171,31 @@ Future<void> irATab(WidgetTester tester, String nombre) async {
       ),
     ),
   );
+}
+
+/// Crea una cuenta local de ciudadano sin dejar la sesión abierta.
+Future<void> crearCiudadano(
+  MemoryAbastoRepository repo, {
+  String nombre = 'Jhoel Mollo',
+  String email = 'jhoel@correo.com',
+  String password = 'Abasto2026!',
+}) async {
+  final auth = LocalAuthService(repo, iteraciones: 20);
+  await auth.registrar(
+    nombre: nombre,
+    email: email,
+    password: password,
+    zona: 'Centro',
+  );
+  await auth.cerrarSesion();
+}
+
+Future<void> entrarLocal(
+  WidgetTester tester,
+  String email,
+  String password,
+) async {
+  await escribir(tester, 'CORREO', email);
+  await escribir(tester, 'CONTRASEÑA', password);
+  await tocar(tester, find.text('Entrar'), 25);
 }

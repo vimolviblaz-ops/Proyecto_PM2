@@ -2,11 +2,11 @@
 // Responsable: Alaitz Keyra Felipez Ledezma (modelo de datos, SQLite y zonas
 // favoritas sin conexión).
 //
-// Esquema SQLite (versión 3):
+// Esquema SQLite (versión 4):
 //   puntos          catálogo local con coordenadas
 //   favoritas       zonas guardadas para consultar sin conexión
 //   reportes        historial de reportes (estado, detalles y comentario)
-//   usuarios        cuentas locales (contraseña con PBKDF2-SHA256 + sal)
+//   usuarios        cuentas locales (PBKDF2-SHA256 + sal) con su rol
 //   ajustes         clave/valor: sesión, tema, última sincronización
 //   cola_reportes   reportes de Comunidad pendientes de enviar
 //   cache_comunidad copia del catálogo de Comunidad para verlo sin señal
@@ -19,6 +19,7 @@ import 'package:sqflite/sqflite.dart';
 import '../data/demo_data.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
+import '../models/usuario.dart';
 
 abstract class AbastoRepository {
   bool get persistente;
@@ -33,6 +34,27 @@ abstract class AbastoRepository {
     String autor = '',
   });
   Future<List<Reporte>> cargarReportes();
+}
+
+/// Alta, edición y retiro de puntos. Lo implementan el SQLite del
+/// dispositivo (para el administrador local) y la API de Comunidad.
+abstract interface class GestorPuntos {
+  Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto);
+  Future<void> eliminarPunto(int id);
+}
+
+/// Ubicación aproximada para un punto nuevo sin coordenadas: el centro de su
+/// zona con un pequeño desplazamiento para que no se encimen en el mapa.
+PuntoDistribucion conUbicacion(PuntoDistribucion p, int semilla) {
+  if (p.tieneUbicacion) return p;
+  final c = centrosZona[p.zona];
+  if (c == null) return p;
+  final d = ((semilla * 37) % 11 - 5) * .0012;
+  final e = ((semilla * 53) % 9 - 4) * .0012;
+  return p.copia()
+    ..propietarioId = p.propietarioId
+    ..latitud = c.$1 + d
+    ..longitud = c.$2 + e;
 }
 
 /// Reporte que no se pudo enviar a Comunidad y espera conexión.
@@ -56,6 +78,8 @@ abstract class AlmacenLocal {
   Future<Map<String, Object?>?> usuarioPorId(int id);
   Future<int?> crearUsuario(Map<String, Object?> fila);
   Future<void> actualizarZonaUsuario(int id, String zona);
+  Future<List<Map<String, Object?>>> listarUsuarios();
+  Future<void> actualizarRolUsuario(int id, String rol);
   Future<String?> leerAjuste(String clave);
   Future<void> guardarAjuste(String clave, String? valor);
   Future<void> encolarReporte(ReportePendiente reporte);
@@ -73,12 +97,27 @@ void _validarEstado(String estado) {
   if (!estados.contains(estado)) throw ArgumentError('Estado no válido');
 }
 
-class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
+void _validarRol(String rol) {
+  if (!Rol.todos.contains(rol)) throw ArgumentError('Rol no válido');
+}
+
+void _validarPunto(PuntoDistribucion p) {
+  _validarZona(p.zona);
+  _validarEstado(p.estado);
+  if (!tipos.skip(1).contains(p.tipoInsumo)) {
+    throw ArgumentError('Insumo no válido');
+  }
+  if (p.nombre.trim().length < 3) throw ArgumentError('Nombre no válido');
+  if (p.precio < 0) throw ArgumentError('Precio no válido');
+}
+
+class SqliteAbastoRepository extends AbastoRepository
+    implements AlmacenLocal, GestorPuntos {
   SqliteAbastoRepository({this.factory, this.databasePath});
   final DatabaseFactory? factory;
   final String? databasePath;
   Future<Database>? _database;
-  static const version = 3;
+  static const version = 4;
 
   @override
   bool get persistente => true;
@@ -105,6 +144,7 @@ class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _crearReportes(db, completa: false);
           if (oldVersion < 3) await _migrarV3(db);
+          if (oldVersion < 4) await _migrarV4(db);
         },
         onCreate: (db, version) async {
           await db.execute(
@@ -113,6 +153,7 @@ class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
           await db.execute('CREATE TABLE favoritas (zona TEXT PRIMARY KEY)');
           await _crearReportes(db, completa: true);
           await _crearTablasV3(db);
+          await _migrarV4(db);
           final batch = db.batch();
           for (final punto in crearDatosDemo()) {
             batch.insert('puntos', punto.toMap());
@@ -167,7 +208,67 @@ class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
     }
   }
 
+  /// v3 → v4: rol de cada cuenta local. Las cuentas existentes quedan como
+  /// ciudadanas; el administrador de demostración se crea al iniciar.
+  static Future<void> _migrarV4(DatabaseExecutor db) => db.execute(
+    "ALTER TABLE usuarios ADD COLUMN rol TEXT NOT NULL DEFAULT 'ciudadano'",
+  );
+
   // ---------------------------------------------------------------- catálogo
+
+  @override
+  Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto) async {
+    _validarPunto(punto);
+    final db = await database;
+    final fila = punto.toMap()..remove('id');
+    if (punto.id == null) {
+      final id = await db.insert('puntos', fila);
+      final conUbic = conUbicacion(punto, id);
+      await db.update(
+        'puntos',
+        {'latitud': conUbic.latitud, 'longitud': conUbic.longitud},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      return PuntoDistribucion.fromMap({...conUbic.toMap(), 'id': id});
+    }
+    final actual = await db.query(
+      'puntos',
+      where: 'id = ?',
+      whereArgs: [punto.id],
+    );
+    if (actual.isEmpty) throw StateError('No se encontró el punto');
+    final previo = PuntoDistribucion.fromMap(actual.single);
+    final cambiado = punto.tieneUbicacion && punto.zona == previo.zona
+        ? punto
+        : (punto.zona == previo.zona
+              ? (punto.copia()
+                  ..latitud = previo.latitud
+                  ..longitud = previo.longitud)
+              : conUbicacion(
+                  punto.copia()
+                    ..latitud = null
+                    ..longitud = null,
+                  punto.id!,
+                ));
+    await db.update(
+      'puntos',
+      cambiado.toMap()..remove('id'),
+      where: 'id = ?',
+      whereArgs: [punto.id],
+    );
+    return cambiado;
+  }
+
+  @override
+  Future<void> eliminarPunto(int id) async {
+    final n = await (await database).delete(
+      'puntos',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (n != 1) throw StateError('No se encontró el punto');
+  }
 
   @override
   Future<List<Reporte>> cargarReportes() async => (await (await database).query(
@@ -285,6 +386,25 @@ class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
   }
 
   @override
+  Future<List<Map<String, Object?>>> listarUsuarios() async =>
+      (await database).query(
+        'usuarios',
+        columns: ['id', 'nombre', 'email', 'zona', 'rol', 'creado'],
+        orderBy: 'id',
+      );
+
+  @override
+  Future<void> actualizarRolUsuario(int id, String rol) async {
+    _validarRol(rol);
+    await (await database).update(
+      'usuarios',
+      {'rol': rol},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
   Future<String?> leerAjuste(String clave) async {
     final filas = await (await database).query(
       'ajustes',
@@ -370,7 +490,8 @@ class SqliteAbastoRepository extends AbastoRepository implements AlmacenLocal {
 
 /// Repositorio en memoria para pruebas y vistas previas. Nunca simula
 /// persistencia: al cerrar la app se pierde todo.
-class MemoryAbastoRepository extends AbastoRepository implements AlmacenLocal {
+class MemoryAbastoRepository extends AbastoRepository
+    implements AlmacenLocal, GestorPuntos {
   MemoryAbastoRepository({DateTime? demoDate})
     : _puntos = crearDatosDemo(ahora: demoDate);
   final List<PuntoDistribucion> _puntos;
@@ -439,7 +560,7 @@ class MemoryAbastoRepository extends AbastoRepository implements AlmacenLocal {
   Future<int?> crearUsuario(Map<String, Object?> fila) async {
     if (await buscarUsuario(fila['email'] as String) != null) return null;
     final id = _usuarios.length + 1;
-    _usuarios.add({...fila, 'id': id});
+    _usuarios.add({'rol': Rol.ciudadano, ...fila, 'id': id});
     return id;
   }
 
@@ -448,6 +569,55 @@ class MemoryAbastoRepository extends AbastoRepository implements AlmacenLocal {
     _validarZona(zona);
     final u = await usuarioPorId(id);
     if (u != null) u['zona'] = zona;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> listarUsuarios() async => [
+    for (final u in _usuarios)
+      {
+        for (final k in ['id', 'nombre', 'email', 'zona', 'rol', 'creado'])
+          k: u[k],
+      },
+  ];
+
+  @override
+  Future<void> actualizarRolUsuario(int id, String rol) async {
+    _validarRol(rol);
+    final u = await usuarioPorId(id);
+    if (u != null) u['rol'] = rol;
+  }
+
+  @override
+  Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto) async {
+    _validarPunto(punto);
+    if (punto.id == null) {
+      final id =
+          _puntos.fold<int>(0, (m, p) => (p.id ?? 0) > m ? p.id! : m) + 1;
+      final nuevo = conUbicacion(punto, id);
+      _puntos.add(PuntoDistribucion.fromMap({...nuevo.toMap(), 'id': id}));
+      return _puntos.last.copia();
+    }
+    final i = _puntos.indexWhere((p) => p.id == punto.id);
+    if (i < 0) throw StateError('No se encontró el punto');
+    final previo = _puntos[i];
+    _puntos[i] = punto.zona == previo.zona
+        ? (punto.copia()
+            ..latitud = previo.latitud
+            ..longitud = previo.longitud)
+        : conUbicacion(
+            punto.copia()
+              ..latitud = null
+              ..longitud = null,
+            punto.id!,
+          );
+    return _puntos[i].copia();
+  }
+
+  @override
+  Future<void> eliminarPunto(int id) async {
+    final antes = _puntos.length;
+    _puntos.removeWhere((p) => p.id == id);
+    if (_puntos.length == antes) throw StateError('No se encontró el punto');
   }
 
   @override

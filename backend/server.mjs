@@ -127,6 +127,8 @@ function sqliteStore(databasePath) {
         throw error;
       }
     },
+    listAllReports: () => db.prepare(`SELECT r.puntoId,r.nombre,r.zona,r.estado,r.fecha,u.nombre AS autor
+      FROM reports r JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 500`).all(),
     listReports: (id) => db.prepare('SELECT puntoId,nombre,zona,estado,fecha FROM reports WHERE user_id=? ORDER BY id DESC').all(id),
     listFavorites: (id) => db.prepare('SELECT zona FROM favorites WHERE user_id=? ORDER BY zona').all(id).map(({ zona }) => zona),
     setFavorite(id, zona, enabled) {
@@ -138,9 +140,17 @@ function sqliteStore(databasePath) {
 
 export function createApp({ databasePath = resolve('data/abasto.sqlite'),
   allowedOrigins = ['http://localhost:8088', 'http://127.0.0.1:8088'],
-  store, authLimit = 30, clock = () => Date.now() } = {}) {
+  store, authLimit = 30, clock = () => Date.now(), adminEmails = [] } = {}) {
   const data = store ?? sqliteStore(databasePath);
   const limits = new Map();
+  // Roles: los administradores se definen en el servidor (ABASTO_ADMIN_EMAILS)
+  // para que nadie pueda concederse permisos desde la app.
+  const admins = new Set(adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const withRole = (user) => ({ id: user.id, nombre: user.nombre, email: user.email,
+    rol: admins.has(user.email) ? 'administrador' : 'ciudadano' });
+  const requireAdmin = (user) => {
+    if (user.rol !== 'administrador') throw new ApiError(403, 'Solo un administrador puede ver esto.');
+  };
 
 
   function limited(key, max, period) {
@@ -155,12 +165,12 @@ export function createApp({ databasePath = resolve('data/abasto.sqlite'),
     if (!token) throw new ApiError(401, 'Inicia sesión para continuar.');
     const user = await data.sessionUser(hash(token), clock());
     if (!user) throw new ApiError(401, 'Tu sesión expiró. Vuelve a iniciar sesión.');
-    return user;
+    return withRole(user);
   }
   async function session(user) {
     const token = randomBytes(32).toString('hex');
     await data.createSession(hash(token), user.id, clock() + 7 * 86400000, clock());
-    return { token, usuario: { id: user.id, nombre: user.nombre, email: user.email } };
+    return { token, usuario: withRole(user) };
   }
   async function bodyOf(req) {
     if (!(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
@@ -252,17 +262,23 @@ export function createApp({ databasePath = resolve('data/abasto.sqlite'),
         limited(`write:${user.id}`, 60, 60000);
         if (match[2] && method === 'POST') {
           const estado = member((await bodyOf(req)).estado, ESTADOS, 'Estado');
-          const point = await data.changePoint(id, { estado, ultimaActualizacion: now() }, { reporter: user.id });
+          const point = await data.changePoint(id, { estado, ultimaActualizacion: now() }, { reporter: user.id, reporterName: user.nombre });
           respond(201, { data: point }); return;
         }
         if (!match[2] && method === 'PUT') {
           const { estado, ...fields } = pointInput(await bodyOf(req));
-          respond(200, { data: await data.changePoint(id, fields, { owner: user.id }) }); return;
+          const owner = user.rol === 'administrador' ? undefined : user.id;
+          respond(200, { data: await data.changePoint(id, fields, { owner }) }); return;
         }
         if (!match[2] && method === 'DELETE') {
-          await data.changePoint(id, { deleted_at: now() }, { owner: user.id });
+          await data.changePoint(id, { deleted_at: now() }, { owner: user.rol === 'administrador' ? undefined : user.id });
           respond(200, { data: { ok: true } }); return;
         }
+      }
+      if (path === '/api/admin/reports' && method === 'GET') {
+        const user = await userFor(req);
+        requireAdmin(user);
+        respond(200, { data: await data.listAllReports() }); return;
       }
       if (path === '/api/reports' && method === 'GET') {
         const user = await userFor(req);
@@ -300,7 +316,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const store = driver === 'firestore' ? await openFirestoreStore({ requiredPoint, verifyOwner }) : undefined;
   if (store) await store.check();
   const server = createApp({ store, databasePath: process.env.ABASTO_DB ?? resolve(root, 'data/abasto.sqlite'),
-    allowedOrigins: (process.env.ABASTO_ALLOWED_ORIGINS ?? 'http://localhost:8088,http://127.0.0.1:8088').split(',') });
+    allowedOrigins: (process.env.ABASTO_ALLOWED_ORIGINS ?? 'http://localhost:8088,http://127.0.0.1:8088').split(','),
+    adminEmails: (process.env.ABASTO_ADMIN_EMAILS ?? '').split(',') });
   server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`AbastoZona API: http://${process.env.HOST ?? '127.0.0.1'}:${server.address().port}`));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close());
 }

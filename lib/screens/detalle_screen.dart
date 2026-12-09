@@ -17,6 +17,7 @@ import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'punto_form_screen.dart';
 import 'reportar_screen.dart';
+import 'requiere_cuenta.dart';
 
 /// Detalle de un punto: estado, mapa, disponibilidad reportada, historial,
 /// horario y contacto.
@@ -34,7 +35,7 @@ class DetalleScreen extends StatelessWidget {
         state.puntos.where((x) => x.id == punto.id).firstOrNull ?? punto;
     final reportes = state.reportesDe(actual.id!);
     final favorita = state.favoritas.contains(actual.zona);
-    final propio = state.esComunidad && state.api.puedeEditar(actual);
+    final propio = state.puedeGestionar(actual);
     final conteo = {
       for (final e in estados) e: reportes.where((r) => r.estado == e).length,
     };
@@ -288,6 +289,7 @@ class _BarraAcciones extends StatelessWidget {
                   active: favorita,
                   zona: punto.zona,
                   onPressed: () async {
+                    if (!await exigirCuenta(context, 'guardar zonas')) return;
                     try {
                       await state.toggleFavorita(punto.zona);
                       if (context.mounted) {
@@ -312,10 +314,16 @@ class _BarraAcciones extends StatelessWidget {
               child: AppButton(
                 label: 'Reportar estado',
                 icon: Icons.campaign_outlined,
-                onPressed: () => Navigator.push(
-                  context,
-                  appRoute(context, ReportarScreen(punto: punto)),
-                ),
+                onPressed: () async {
+                  if (!await exigirCuenta(context, 'reportar el estado')) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  await Navigator.push(
+                    context,
+                    appRoute(context, ReportarScreen(punto: punto)),
+                  );
+                },
               ),
             ),
           ],
@@ -338,12 +346,11 @@ class _MenuPropietario extends StatelessWidget {
         if (v == 'editar') {
           final saved = await Navigator.push<PuntoDistribucion>(
             context,
-            appRoute(
-              context,
-              PuntoFormScreen(repository: state.api, punto: punto),
-            ),
+            appRoute(context, PuntoFormScreen(punto: punto)),
           );
-          if (saved != null) await state.cargar();
+          if (saved != null && context.mounted) {
+            mostrarMensaje(context, 'Punto actualizado');
+          }
           return;
         }
         final ok = await showDialog<bool>(
@@ -367,8 +374,7 @@ class _MenuPropietario extends StatelessWidget {
         );
         if (ok == true && context.mounted) {
           try {
-            await state.api.eliminarPunto(punto.id!);
-            await state.cargar();
+            await state.eliminarPunto(punto);
             if (context.mounted) Navigator.pop(context);
           } catch (e) {
             if (context.mounted) mostrarMensaje(context, '$e');

@@ -19,17 +19,24 @@ class ApiException implements Exception {
 }
 
 class Cuenta {
-  const Cuenta({required this.id, required this.nombre, required this.email});
+  const Cuenta({
+    required this.id,
+    required this.nombre,
+    required this.email,
+    this.rol = 'ciudadano',
+  });
   final int id;
-  final String nombre, email;
+  final String nombre, email, rol;
+  bool get esAdmin => rol == 'administrador';
   factory Cuenta.fromMap(Map<String, dynamic> map) => Cuenta(
     id: map['id'] as int,
     nombre: map['nombre'] as String,
     email: map['email'] as String,
+    rol: map['rol'] as String? ?? 'ciudadano',
   );
 }
 
-class HttpAbastoRepository extends AbastoRepository {
+class HttpAbastoRepository extends AbastoRepository implements GestorPuntos {
   HttpAbastoRepository(String url, {http.Client? client})
     : baseUrl = url.replaceFirst(RegExp(r'/+$'), ''),
       _client = client ?? http.Client();
@@ -130,7 +137,13 @@ class HttpAbastoRepository extends AbastoRepository {
   }
 
   bool puedeEditar(PuntoDistribucion punto) =>
-      cuenta != null && punto.propietarioId == cuenta!.id;
+      cuenta != null && (cuenta!.esAdmin || punto.propietarioId == cuenta!.id);
+
+  /// Todos los reportes de la comunidad, con su autor (solo administradores).
+  Future<List<Reporte>> reportesAdmin() async =>
+      (await _request('GET', '/api/admin/reports') as List)
+          .map((r) => Reporte.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList();
 
   @override
   Future<List<PuntoDistribucion>> cargarPuntos() async =>
@@ -173,6 +186,7 @@ class HttpAbastoRepository extends AbastoRepository {
     );
   }
 
+  @override
   Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto) async {
     final data = await _request(
       punto.id == null ? 'POST' : 'PUT',
@@ -182,6 +196,7 @@ class HttpAbastoRepository extends AbastoRepository {
     return PuntoDistribucion.fromMap(Map<String, dynamic>.from(data as Map));
   }
 
+  @override
   Future<void> eliminarPunto(int id) async {
     await _request('DELETE', '/api/points/$id');
   }

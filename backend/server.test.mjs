@@ -106,3 +106,21 @@ test('Limita intentos de autenticación', async (t) => {
   for (let i = 0; i < 2; i++) await request('/api/auth/login', { method: 'POST', body: { email: 'none@example.test', password: 'incorrecta' } });
   assert.equal((await request('/api/auth/login', { method: 'POST', body: account('none@example.test') })).status, 429);
 });
+
+test('Roles: el administrador modera cualquier punto y ve todos los reportes', async (t) => {
+  const { app, request } = await start({ adminEmails: ['Admin@Example.test'] }); t.after(() => close(app));
+  const admin = await request('/api/auth/register', { method: 'POST', body: account('admin@example.test') });
+  assert.equal(admin.data.usuario.rol, 'administrador');
+  const vecino = await request('/api/auth/register', { method: 'POST', body: account('vecino@example.test') });
+  assert.equal(vecino.data.usuario.rol, 'ciudadano');
+  assert.equal((await request('/api/auth/me', { token: admin.data.token })).data.rol, 'administrador');
+  const id = (await request('/api/points', { method: 'POST', token: vecino.data.token, body: point })).data.id;
+  await request(`/api/points/${id}/reports`, { method: 'POST', token: vecino.data.token, body: { estado: 'Agotado' } });
+  assert.equal((await request('/api/admin/reports', { token: vecino.data.token })).status, 403);
+  const todos = await request('/api/admin/reports', { token: admin.data.token });
+  assert.equal(todos.data.length, 1);
+  assert.equal(todos.data[0].autor, 'Vecino de prueba');
+  const edit = await request(`/api/points/${id}`, { method: 'PUT', token: admin.data.token, body: { ...point, nombre: 'Moderado' } });
+  assert.equal(edit.data.nombre, 'Moderado');
+  assert.equal((await request(`/api/points/${id}`, { method: 'DELETE', token: admin.data.token })).status, 200);
+});

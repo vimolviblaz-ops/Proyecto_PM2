@@ -4,11 +4,14 @@ import '../data/demo_data.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
+import '../widgets/common/app_button.dart';
 import '../widgets/common/editor_window.dart';
 import '../widgets/common/pill_chip.dart';
 import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import '../models/usuario.dart';
+import 'admin_screen.dart';
 import 'home_shell.dart';
 import 'login_screen.dart';
 
@@ -64,6 +67,24 @@ class PerfilScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(u.nombre, style: t.cardTitle(24)),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: u.esAdmin ? p.accent : p.surfaceElevated,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        t.caps('Rol · ${Rol.etiqueta(u.rolEfectivo)}'),
+                        style: t.label(
+                          color: u.esAdmin ? p.onAccent : p.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       u.esInvitado
                           ? 'Explorando sin cuenta'
@@ -76,6 +97,19 @@ class PerfilScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (u.esAdmin) ...[
+          const SizedBox(height: Space.l),
+          r(
+            AppButton(
+              label: 'Panel de administración',
+              icon: Icons.admin_panel_settings_outlined,
+              onPressed: () => Navigator.push(
+                context,
+                appRoute(context, const AdminScreen()),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: Space.xl),
         r(
           EditorWindow(

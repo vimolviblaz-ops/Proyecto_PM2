@@ -16,6 +16,7 @@ import '../widgets/effects/staggered_entrance.dart';
 import 'filtros_sheet.dart';
 import 'home_shell.dart';
 import 'punto_form_screen.dart';
+import 'requiere_cuenta.dart';
 
 const ordenes = ['Recomendados', 'Menor precio', 'Más recientes', 'Nombre'];
 
@@ -41,11 +42,15 @@ class _PuntosScreenState extends State<PuntosScreen> {
     final state = AppScope.read(context);
     final saved = await Navigator.push<PuntoDistribucion>(
       context,
-      appRoute(context, PuntoFormScreen(repository: state.api)),
+      appRoute(context, const PuntoFormScreen()),
     );
     if (saved != null && mounted) {
-      await state.cargar();
-      if (mounted) mostrarMensaje(context, 'Punto registrado en Comunidad');
+      mostrarMensaje(
+        context,
+        state.esComunidad
+            ? 'Punto registrado en Comunidad'
+            : 'Punto registrado',
+      );
     }
   }
 
@@ -270,10 +275,10 @@ class _PuntosScreenState extends State<PuntosScreen> {
               ),
             const SizedBox(height: Space.l),
             contenido,
-            if (state.esComunidad) const SizedBox(height: 72),
+            if (state.puedeRegistrarPuntos) const SizedBox(height: 72),
           ],
         ),
-        if (state.esComunidad)
+        if (state.puedeRegistrarPuntos)
           Positioned(
             right: Space.screen,
             bottom: Space.l,
@@ -294,6 +299,7 @@ class _PuntosScreenState extends State<PuntosScreen> {
 
   Future<void> _toggle(String zona) async {
     final state = AppScope.read(context);
+    if (!await exigirCuenta(context, 'guardar zonas')) return;
     final antes = state.favoritas.contains(zona);
     try {
       await state.toggleFavorita(zona);

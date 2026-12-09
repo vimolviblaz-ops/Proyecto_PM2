@@ -64,4 +64,40 @@ void main() {
     expect(fuerzaPassword(''), 0);
     expect(fuerzaPassword('Abcdefgh12!?xy'), greaterThan(.7));
   });
+
+  test(
+    'Roles: admin de demo único, ciudadanos por defecto y sin autodegradarse',
+    () async {
+      final repo = MemoryAbastoRepository();
+      final auth = LocalAuthService(repo, iteraciones: 20);
+      await auth.asegurarAdministrador();
+      await auth.asegurarAdministrador();
+      final admin = await auth.iniciarSesion(
+        LocalAuthService.adminDemoEmail,
+        LocalAuthService.adminDemoPassword,
+      );
+      expect(admin.esAdmin, isTrue);
+      final vecino = await auth.registrar(
+        nombre: 'Hugo Nava',
+        email: 'hugo@correo.com',
+        password: 'segura123',
+        zona: 'Sacaba',
+      );
+      expect(vecino.esAdmin, isFalse);
+      expect((await auth.usuarios()).where((u) => u.esAdmin).length, 1);
+      expect(
+        () => auth.cambiarRol(vecino, admin.id, 'ciudadano'),
+        throwsA(isA<AuthException>()),
+      );
+      expect(
+        () => auth.cambiarRol(admin, admin.id, 'ciudadano'),
+        throwsA(isA<AuthException>()),
+      );
+      await auth.cambiarRol(admin, vecino.id, 'administrador');
+      expect(
+        (await auth.iniciarSesion('hugo@correo.com', 'segura123')).esAdmin,
+        isTrue,
+      );
+    },
+  );
 }

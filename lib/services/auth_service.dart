@@ -95,7 +95,52 @@ class LocalAuthService {
     nombre: f['nombre'] as String,
     email: f['email'] as String,
     zona: f['zona'] as String,
+    rol: (f['rol'] as String?) ?? Rol.ciudadano,
   );
+
+  /// Cuenta de administrador de demostración para presentar la app. Se crea
+  /// una sola vez, si el dispositivo todavía no tiene ningún administrador.
+  static const adminDemoEmail = 'admin@abastozona.bo';
+  static const adminDemoPassword = 'Admin.Cocha2026';
+
+  Future<void> asegurarAdministrador() async {
+    final usuarios = await almacen.listarUsuarios();
+    if (usuarios.any((u) => u['rol'] == Rol.administrador)) return;
+    final existente = await almacen.buscarUsuario(adminDemoEmail);
+    if (existente != null) {
+      await almacen.actualizarRolUsuario(
+        existente['id'] as int,
+        Rol.administrador,
+      );
+      return;
+    }
+    final sal = base64Encode(List.generate(16, (_) => _random.nextInt(256)));
+    await almacen.crearUsuario({
+      'nombre': 'Administración AbastoZona',
+      'email': adminDemoEmail,
+      'hash': _hash(adminDemoPassword, sal),
+      'sal': sal,
+      'zona': 'Centro',
+      'rol': Rol.administrador,
+      'creado': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Usuario>> usuarios() async =>
+      (await almacen.listarUsuarios()).map(_desdeFila).toList();
+
+  /// Cambia el rol de otra cuenta. Solo un administrador puede hacerlo y
+  /// nunca puede quitarse el rol a sí mismo, para no dejar la app sin
+  /// administrador.
+  Future<void> cambiarRol(Usuario quien, int id, String rol) async {
+    if (!quien.esAdmin) {
+      throw const AuthException('Solo un administrador puede cambiar roles.');
+    }
+    if (quien.id == id) {
+      throw const AuthException('No puedes cambiar tu propio rol.');
+    }
+    await almacen.actualizarRolUsuario(id, rol);
+  }
 
   Future<Usuario?> sesionActual() async {
     final id = int.tryParse(await almacen.leerAjuste(_claveSesion) ?? '');
@@ -122,6 +167,7 @@ class LocalAuthService {
       'hash': _hash(password, sal),
       'sal': sal,
       'zona': zona,
+      'rol': Rol.ciudadano,
       'creado': DateTime.now().toIso8601String(),
     });
     if (id == null) {
@@ -180,6 +226,7 @@ class ComunidadAuthService {
       email: c.email,
       zona: zona ?? 'Centro',
       modo: 'comunidad',
+      rol: c.rol,
     );
   }
 

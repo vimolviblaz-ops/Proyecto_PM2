@@ -9,11 +9,12 @@ Equipo: Alaitz Keyra Felipez Ledezma (líder / Scrum Master), Jhoel Sebastian Mo
 | Entregable | Estado | Evidencia |
 | --- | --- | --- |
 | Aplicación completamente funcional | Listo en web y Android | `flutter build web`, `flutter build apk` |
-| MVP terminado y probado | Listo | 15 pruebas automáticas, `flutter analyze` sin incidencias |
+| MVP terminado y probado | Listo | 19 pruebas de Flutter y 4 de la API, `flutter analyze` sin incidencias |
+| Roles de usuario | Listo | Invitado, ciudadano y administrador con panel de administración (ver `README.md`) |
 | Mapas | Listo | Pantalla Mapa y mapa en Detalle (OpenStreetMap) |
 | Almacenamiento en nube | Listo (modo Comunidad) | API Node con Cloud Firestore, ver `backend/README.md` |
 | Autenticación | Listo | Cuenta local (SQLite + PBKDF2) y cuenta Comunidad (API) |
-| Almacenamiento local | Listo | SQLite v3 en Android, escritorio y web |
+| Almacenamiento local | Listo | SQLite v4 en Android, escritorio y web |
 | Documentación final | Este documento, `README.md` y `backend/README.md` | |
 | Tablero Trello actualizado y cerrado | A cargo del equipo | Mover todas las tarjetas a *Hecho* |
 | Historial de contribuciones en GitHub | Commits de cada integrante en el repositorio | `git shortlog -sn --all` |
@@ -29,8 +30,10 @@ Equipo: Alaitz Keyra Felipez Ledezma (líder / Scrum Master), Jhoel Sebastian Mo
 6. **Reportar estado**: elegir *Pocos insumos*, marcar «Hay fila», escribir un comentario y enviar. Aparece «¡GRACIAS!» y el estado cambia en todas las pantallas.
 7. **Mapa**: ver todos los puntos de Cochabamba por color de estado y tocar uno.
 8. **Mis zonas**: guardar la zona (corazón). Activar modo avión: el banner pasa a «sin conexión» y los datos siguen ahí.
-9. **Perfil**: cambiar al tema *Terminal neón* y cerrar sesión.
-10. **Comunidad** (opcional, con la API encendida): iniciar sesión en la pestaña *Comunidad*, registrar un punto, reportarlo sin señal (queda en cola) y sincronizar.
+9. **Perfil**: ver el rol «Ciudadano», cambiar al tema *Terminal neón* y cerrar sesión.
+10. **Administrador**: entrar con `admin@abastozona.bo` / `Admin.Cocha2026`, abrir *Panel de administración*, registrar un punto nuevo (aparece en la lista y en el mapa), revisar los reportes con su autor y convertir a un ciudadano en administrador.
+11. **Invitado**: con *Explorar sin cuenta* se consulta todo, pero al tocar *Reportar estado* la app pide crear una cuenta.
+12. **Comunidad** (opcional, con la API encendida): iniciar sesión en la pestaña *Comunidad*, registrar un punto, reportarlo sin señal (queda en cola) y sincronizar.
 
 ## 3. Participación individual
 
@@ -79,6 +82,7 @@ La versión actual es una demostración completa con datos ficticios. Para un pi
 ## 7. Verificación realizada
 
 - `flutter analyze`: sin incidencias.
-- `flutter test`: 15 de 15 pruebas aprobadas (incluye la API real con Node).
+- `flutter test`: 19 de 19 pruebas aprobadas (incluye la API real con Node).
+- `node --test` en `backend/`: 4 de 4 pruebas aprobadas, incluida la de roles.
 - `flutter build web --release`: correcto; recorrido completo probado en Chrome en móvil (412 px) y escritorio (1366 px), en claro y oscuro. Capturas en `docs/capturas/`.
 - `flutter build apk`: compilar en la laptop del equipo, donde está el SDK de Android (ver README).

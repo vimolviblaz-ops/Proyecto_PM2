@@ -2,14 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/demo_data.dart';
 import '../database/http_abasto_repository.dart';
+import '../main.dart';
 import '../models/punto_distribucion.dart';
 import '../widgets/common/app_background.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/highlight_title.dart';
 
 class PuntoFormScreen extends StatefulWidget {
-  const PuntoFormScreen({super.key, required this.repository, this.punto});
-  final HttpAbastoRepository repository;
+  const PuntoFormScreen({super.key, this.punto});
   final PuntoDistribucion? punto;
   @override
   State<PuntoFormScreen> createState() => _PuntoFormScreenState();
@@ -48,7 +48,7 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
       _error = null;
     });
     try {
-      final saved = await widget.repository.guardarPunto(
+      final saved = await AppScope.read(context).guardarPunto(
         PuntoDistribucion(
           id: widget.punto?.id,
           nombre: _nombre.text.trim(),
@@ -62,7 +62,9 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
           ultimaActualizacion:
               widget.punto?.ultimaActualizacion ??
               DateTime.now().toIso8601String(),
-        ),
+          latitud: widget.punto?.latitud,
+          longitud: widget.punto?.longitud,
+        )..propietarioId = widget.punto?.propietarioId,
       );
       if (mounted) Navigator.pop(context, saved);
     } on ApiException catch (error) {
@@ -103,8 +105,10 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
                     highlight: widget.punto == null ? 'tu barrio' : 'al día',
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Registra información que tengas autorización para publicar. El punto será visible para los usuarios del servicio.',
+                  Text(
+                    AppScope.read(context).esComunidad
+                        ? 'Registra información que tengas autorización para publicar. El punto será visible para los usuarios del servicio.'
+                        : 'Como administrador, el punto queda en el catálogo de este dispositivo y aparece en la lista y el mapa de su zona.',
                   ),
                   const SizedBox(height: 24),
                   TextFormField(

@@ -19,12 +19,30 @@ Más capturas en [docs/capturas](docs/capturas) y el detalle de la entrega en [d
 - **Detalle** con estado, mapa, precio, horario, teléfono copiable, porcentaje de disponibilidad reportada e historial de reportes.
 - **Reportar estado** en tres pasos (estado, detalles que viste, comentario). En Comunidad, si no hay señal, el reporte **queda en cola** y se envía al reconectar.
 - **Zonas favoritas sin conexión**: guardadas en el celular, con banner de conexión, última sincronización, deslizar para quitar y deshacer.
-- **Perfil**: tema *Crema editorial* o *Terminal neón*, zona principal, historial de reportes y cierre de sesión.
+- **Roles**: invitado, ciudadano y administrador (ver la tabla de abajo).
+- **Panel de administración**: resumen del catálogo con contadores animados, alta, edición y retiro de puntos, todos los reportes con su autor y asignación de roles.
+- **Perfil**: rol, tema *Crema editorial* o *Terminal neón*, zona principal, historial de reportes y cierre de sesión.
 - Diseño adaptable (barra inferior en móvil, riel lateral en web), accesible con lector de pantalla, texto ampliado al 200 % y movimiento reducido.
 
 ### Animaciones y efectos de texto
 
 Scramble (letras aleatorias que se fijan), split text (letras que entran una por una), texto con foto dentro de las letras, peso variable al pasar el dedo, cinta infinita sólida y de contorno, máquina de escribir con cursor, stickers con "pop", sacudida de campos con error, botones que se encogen al tocar, esqueletos con brillo, lupa que busca, glow que respira en el estado "Disponible", transición de tarjeta a detalle con Hero y cambio de tema animado. Todo respeta la opción de reducir movimiento del sistema.
+
+## Roles y permisos
+
+| Acción | Invitado | Ciudadano | Administrador |
+| --- | :-: | :-: | :-: |
+| Consultar puntos, filtros, detalle y mapa | Sí | Sí | Sí |
+| Reportar estado y guardar zonas sin conexión | No (se le invita a crear cuenta) | Sí | Sí |
+| Historial de sus reportes | No | Sí | Sí |
+| Registrar y editar puntos | No | Solo los suyos, en Comunidad | Todos |
+| Retirar puntos | No | Solo los suyos, en Comunidad | Todos |
+| Panel de administración: resumen, todos los reportes con autor | No | No | Sí |
+| Asignar roles | No | No | Sí (en el dispositivo; en Comunidad por configuración del servidor) |
+
+- **Cuenta de administrador de demostración** (modo *En este dispositivo*): `admin@abastozona.bo` / `Admin.Cocha2026`. Se crea sola la primera vez que se abre la app si no hay ningún administrador. Para producción se debe cambiar.
+- Un administrador no puede quitarse su propio rol, así siempre queda al menos uno.
+- En **Comunidad** los administradores se definen en el servidor con `ABASTO_ADMIN_EMAILS` (correos separados por comas). Así nadie puede darse permisos desde la app.
 
 ## Cómo ejecutarla
 
@@ -81,17 +99,17 @@ backend/       API Node.js (SQLite o Cloud Firestore)
 | Windows / Linux | SQLite con FFI |
 | Web | SQLite WebAssembly en IndexedDB |
 
-Esquema SQLite v3: `puntos` (con coordenadas), `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1 y v2 conserva los datos existentes.
+Esquema SQLite v4: `puntos` (con coordenadas), `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
 
 ## Pruebas
 
 ```bash
 flutter analyze               # sin incidencias
-flutter test                  # 15 pruebas
-node --test backend/          # API
+flutter test                  # 19 pruebas
+cd backend && node --test     # 4 pruebas de la API
 ```
 
-Cubren: registro en dos pasos e inicio de sesión, contraseñas con vector de referencia PBKDF2, filtros combinados, detalle, reporte en tres pasos, favoritas, tema oscuro persistente, Comunidad con reporte en cola sin señal y sincronización, migraciones SQLite v1 y v2, persistencia tras reabrir, cliente HTTP contra el servidor real y pantallas de 320 px con texto al 200 %.
+Cubren: registro en dos pasos e inicio de sesión, contraseñas con vector de referencia PBKDF2, filtros combinados, detalle, reporte en tres pasos, favoritas, tema oscuro persistente, permisos por rol (invitado bloqueado al reportar, panel del administrador, alta de puntos y cambio de rol), Comunidad con reporte en cola sin señal y sincronización, migraciones SQLite v1 y v2, persistencia tras reabrir, cliente HTTP contra el servidor real y pantallas de 320 px con texto al 200 %.
 
 ## Equipo y contribuciones
 

@@ -15,6 +15,7 @@ import '../widgets/effects/scramble_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'home_shell.dart';
 import 'inicio_screen.dart' show haceCuantoTexto;
+import 'requiere_cuenta.dart';
 
 /// Zonas favoritas guardadas en el dispositivo para consultarlas sin señal.
 class FavoritasScreen extends StatefulWidget {
@@ -195,6 +196,7 @@ class _FavoritasScreenState extends State<FavoritasScreen>
                   selected: false,
                   onTap: () async {
                     HapticFeedback.lightImpact();
+                    if (!await exigirCuenta(context, 'guardar zonas')) return;
                     try {
                       await state.toggleFavorita(z);
                     } catch (_) {
