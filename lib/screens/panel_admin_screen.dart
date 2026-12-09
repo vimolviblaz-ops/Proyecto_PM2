@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/demo_data.dart';
 import '../main.dart';
 import '../models/comunidad.dart';
 import '../models/punto_distribucion.dart';
@@ -12,8 +11,8 @@ import '../widgets/common/app_background.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/ranking_bar.dart';
 import '../widgets/common/screen_header.dart';
-import '../widgets/common/status_pill.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import 'estadisticas_admin.dart';
 import 'home_shell.dart';
 
 /// Inicio del administrador: indicadores, gráficos, tiendas por verificar
@@ -132,26 +131,7 @@ class _PanelAdminScreenState extends State<PanelAdminScreen> {
           ),
         ),
         const SizedBox(height: Space.xl),
-        r(
-          _Tarjeta(
-            titulo: 'Estado del abastecimiento por zona',
-            child: _EstadoPorZona(puntos: puntos),
-          ),
-        ),
-        const SizedBox(height: Space.l),
-        r(
-          _Tarjeta(
-            titulo: 'Participación de los vecinos, últimos 7 días',
-            child: _Actividad(
-              fechas: [
-                for (final x in state.reportes) x.fecha,
-                for (final x in state.resenas) x.fecha,
-                for (final x in state.quejas) x.fecha,
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: Space.l),
+        r(const EstadisticasAdmin()),
         r(
           LayoutBuilder(
             builder: (context, c) {
@@ -336,207 +316,6 @@ class _Tarjeta extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Barras apiladas por zona con los tres estados (colores de estado, con
-/// leyenda y conteos en texto para no depender solo del color).
-class _EstadoPorZona extends StatelessWidget {
-  const _EstadoPorZona({required this.puntos});
-  final List<PuntoDistribucion> puntos;
-  @override
-  Widget build(BuildContext context) {
-    final t = context.type;
-    final p = context.palette;
-    final lista = zonas.skip(1).toList();
-    final maximo = lista.fold<int>(
-      1,
-      (m, z) => puntos.where((x) => x.zona == z).length > m
-          ? puntos.where((x) => x.zona == z).length
-          : m,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 14,
-          runSpacing: 6,
-          children: [
-            for (final e in estados)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(iconoEstado(e), size: 14, color: p.estado(e)),
-                  const SizedBox(width: 4),
-                  Text(etiquetaEstado(e), style: t.secondary(12.5)),
-                ],
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        for (final z in lista) ...[
-          Builder(
-            builder: (context) {
-              final deZona = puntos.where((x) => x.zona == z).toList();
-              final cuenta = {
-                for (final e in estados)
-                  e: deZona.where((x) => x.estado == e).length,
-              };
-              return Semantics(
-                label:
-                    '$z: ${estados.map((e) => '${cuenta[e]} ${etiquetaEstado(e)}').join(', ')}',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 92,
-                      child: Text(
-                        z,
-                        style: t.body(13, 600),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, c) {
-                          final ancho = c.maxWidth * deZona.length / maximo;
-                          final total = deZona.isEmpty ? 1 : deZona.length;
-                          return Row(
-                            children: [
-                              SizedBox(
-                                width: ancho,
-                                height: 16,
-                                child: Row(
-                                  children: [
-                                    for (final e in estados)
-                                      if (cuenta[e]! > 0)
-                                        Expanded(
-                                          flex: cuenta[e]! * 100 ~/ total,
-                                          child: Tooltip(
-                                            message:
-                                                '$z · ${etiquetaEstado(e)}: ${cuenta[e]}',
-                                            child: Container(
-                                              margin: const EdgeInsets.only(
-                                                right: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: p.estado(e),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 24,
-                      child: Text(
-                        '${deZona.length}',
-                        textAlign: TextAlign.right,
-                        style: t.mono(12, 600),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-}
-
-/// Columnas por día (una sola serie, en el color de acento).
-class _Actividad extends StatelessWidget {
-  const _Actividad({required this.fechas});
-  final List<DateTime> fechas;
-  static const _dias = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-  @override
-  Widget build(BuildContext context) {
-    final t = context.type;
-    final p = context.palette;
-    final hoy = DateUtils.dateOnly(DateTime.now());
-    final dias = [for (var k = 6; k >= 0; k--) hoy.subtract(Duration(days: k))];
-    final cuenta = [
-      for (final d in dias)
-        fechas.where((f) => DateUtils.isSameDay(f, d)).length,
-    ];
-    final maximo = cuenta.fold<int>(1, (m, c) => c > m ? c : m);
-    final total = cuenta.fold<int>(0, (s, c) => s + c);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '$total reportes, reseñas y quejas esta semana',
-          style: t.secondary(13),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 130,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var k = 0; k < 7; k++)
-                Expanded(
-                  child: Tooltip(
-                    message:
-                        '${_dias[dias[k].weekday - 1]} ${dias[k].day}: ${cuenta[k]}',
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (cuenta[k] == maximo && cuenta[k] > 0 || k == 6)
-                          Text('${cuenta[k]}', style: t.mono(11.5, 600)),
-                        const SizedBox(height: 4),
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(end: cuenta[k] / maximo),
-                          duration: motion(context, AppMotion.slow),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, v, _) => Container(
-                            height: 2 + 92 * v,
-                            margin: const EdgeInsets.symmetric(horizontal: 5),
-                            decoration: BoxDecoration(
-                              color: k == 6
-                                  ? p.accent
-                                  : p.accent.withValues(alpha: .55),
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Container(height: 1, color: p.border),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            for (var k = 0; k < 7; k++)
-              Expanded(
-                child: Text(
-                  k == 6 ? 'hoy' : _dias[dias[k].weekday - 1],
-                  textAlign: TextAlign.center,
-                  style: t.secondary(11.5),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
 }
 
 class _QuejasPorMotivo extends StatelessWidget {
