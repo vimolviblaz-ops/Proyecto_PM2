@@ -9,4 +9,18 @@ Las fotografías son ilustrativas de categorías; no representan establecimiento
 
 Licencia de fotografías: https://unsplash.com/license. Las imágenes se descargaron en resolución adaptada para la app y se recortan visualmente mediante `BoxFit.cover`. No se editó su contenido.
 
-Tipografía Manrope: Google Fonts, Mikhail Sharanda y colaboradores. Los archivos de licencia SIL Open Font License e historial se incluyen en `assets/fonts/MANROPE_LICENSE.txt` y `MANROPE_FONTLOG.txt`.
+## Tipografías (entrega final)
+
+Todas son de Google Fonts con licencia SIL Open Font License 1.1 y van incluidas en `assets/fonts/` para que la app funcione sin conexión:
+
+- Lora (Cyreal), títulos del tema Crema editorial.
+- Unbounded (NaN), títulos del tema Terminal neón.
+- Inter e Inter Tight (Rasmus Andersson), cuerpo y palabra gigante.
+- JetBrains Mono (JetBrains), etiquetas, contadores y metadatos.
+- Bebas Neue (Dharma Type), stickers.
+
+El texto de la licencia está en `assets/fonts/OFL_fuentes_entrega_final.txt`.
+
+## Mapa
+
+Teselas y datos de © colaboradores de OpenStreetMap (ODbL), mostrados con `flutter_map`. La atribución aparece en cada mapa.

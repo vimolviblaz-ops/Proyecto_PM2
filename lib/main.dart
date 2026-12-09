@@ -2,119 +2,122 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'database/abasto_repository.dart';
 import 'database/http_abasto_repository.dart';
 import 'database/local_repository.dart';
-import 'screens/landing_screen.dart';
-import 'screens/cuenta_screen.dart';
-import 'screens/inicio_screen.dart';
+import 'screens/avisos.dart';
+import 'screens/splash_screen.dart';
+import 'services/sonido.dart';
+import 'state/app_state.dart';
 import 'theme/app_theme.dart';
-import 'widgets/motion.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp(startOnLanding: !bool.fromEnvironment('ABASTO_ONLINE')));
+  runApp(const MyApp());
 }
 
+/// URL de la API Comunidad (SQLite o Cloud Firestore en el servidor).
+const apiUrl = String.fromEnvironment(
+  'API_URL',
+  defaultValue: 'http://localhost:8089',
+);
+
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, this.repository, this.startOnLanding = true});
+  const MyApp({
+    super.key,
+    this.repository,
+    this.api,
+    this.conexion,
+    this.splash = const Duration(milliseconds: 1800),
+    this.iteracionesPbkdf2 = 12000,
+    this.sonido,
+    this.tutorial = true,
+  });
+
+  /// Repositorio local (por defecto SQLite). Las pruebas usan memoria.
   final AbastoRepository? repository;
-  final bool startOnLanding;
+  final HttpAbastoRepository? api;
+  final Stream<bool>? conexion;
+  final Duration splash;
+  final int iteracionesPbkdf2;
+
+  /// Sonido de los avisos (las pruebas pasan uno silencioso).
+  final Sonido? sonido;
+
+  /// Muestra la bienvenida y el mini tutorial la primera vez.
+  final bool tutorial;
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
-  late final AbastoRepository _repository;
-  late final HttpAbastoRepository _communityRepository;
+  late final AppState _state;
+  late final Sonido _sonido = widget.sonido ?? SonidoAudio();
+  final _navigatorKey = GlobalKey<NavigatorState>();
   SemanticsHandle? _webSemantics;
+
   @override
   void initState() {
     super.initState();
     if (kIsWeb) _webSemantics = SemanticsBinding.instance.ensureSemantics();
-    const apiUrl = String.fromEnvironment(
-      'API_URL',
-      defaultValue: 'http://localhost:8089',
+    _state = AppState(
+      local: widget.repository ?? crearRepositorioLocal(),
+      api: widget.api ?? HttpAbastoRepository(apiUrl),
+      conexion: widget.conexion,
+      iteracionesPbkdf2: widget.iteracionesPbkdf2,
+      tutorialActivo: widget.tutorial,
     );
-    _communityRepository = widget.repository is HttpAbastoRepository
-        ? widget.repository as HttpAbastoRepository
-        : HttpAbastoRepository(apiUrl);
-    const online = bool.fromEnvironment('ABASTO_ONLINE');
-    _repository =
-        widget.repository ??
-        (online && !widget.startOnLanding
-            ? _communityRepository
-            : crearRepositorioLocal());
+    unawaited(_state.iniciar());
   }
 
   @override
   void dispose() {
     _webSemantics?.dispose();
-    if (widget.repository == null && _repository is HttpAbastoRepository) {
-      _repository.close();
+    if (widget.api == null) _state.api.close();
+    final local = _state.almacen;
+    if (widget.repository == null && local is SqliteAbastoRepository) {
+      unawaited(local.close());
     }
-    if (widget.repository == null && _repository is SqliteAbastoRepository) {
-      unawaited(_repository.close());
-    }
-    if (_communityRepository != _repository) _communityRepository.close();
+    _state.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'AbastoZona',
-      debugShowCheckedModeBanner: false,
-      theme: appTheme(),
-      builder: (context, child) =>
-          HeroMode(enabled: !reducirMovimiento(context), child: child!),
-      home: Builder(
-        builder: (context) => widget.startOnLanding
-            ? LandingScreen(
-                onExplore: (tipo) => Navigator.push(
-                  context,
-                  animatedRoute<void>(
-                    context,
-                    InicioScreen(repository: _repository, initialType: tipo),
-                  ),
-                ),
-                onFavorites: () => Navigator.push(
-                  context,
-                  animatedRoute<void>(
-                    context,
-                    InicioScreen(repository: _repository, initialTab: 1),
-                  ),
-                ),
-                nombreCuenta: _communityRepository.cuenta?.nombre,
-                onAccount: (registro) async {
-                  final success = await Navigator.push(
-                    context,
-                    animatedRoute<bool>(
-                      context,
-                      CuentaScreen(
-                        repository: _communityRepository,
-                        registroInicial: registro,
-                      ),
-                    ),
-                  );
-                  if (success == true && mounted) setState(() {});
-                },
-                onCommunity: () async {
-                  await Navigator.push(
-                    context,
-                    animatedRoute<void>(
-                      context,
-                      InicioScreen(repository: _communityRepository),
-                    ),
-                  );
-                  if (mounted) setState(() {});
-                },
-              )
-            : InicioScreen(repository: _repository),
+  Widget build(BuildContext context) => AppScope(
+    state: _state,
+    child: ListenableBuilder(
+      listenable: _state,
+      builder: (context, _) => MaterialApp(
+        title: 'AbastoZona',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Palette.crema),
+        darkTheme: buildTheme(Palette.terminal),
+        themeMode: _state.modoOscuro ? ThemeMode.dark : ThemeMode.light,
+        themeAnimationDuration: AppMotion.theme,
+        themeAnimationCurve: AppMotion.out,
+        navigatorKey: _navigatorKey,
+        builder: (context, child) => AvisosHost(
+          navigatorKey: _navigatorKey,
+          sonido: _sonido,
+          child: HeroMode(enabled: !reducirMovimiento(context), child: child!),
+        ),
+        home: SplashScreen(duracion: widget.splash),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// Da acceso al [AppState] desde cualquier pantalla.
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child})
+    : super(notifier: state);
+
+  static AppState of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  static AppState read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }

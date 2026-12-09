@@ -9,7 +9,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la web.' }
     $abastoWebRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'build/web'))
     $abastoFiles = @(Get-ChildItem -LiteralPath $abastoWebRoot -Recurse -File | Where-Object {
-        $_.Name -notin @('offline-assets.json', 'offline-worker.js', 'flutter_service_worker.js') -and
+        $_.Name -notin @('offline-assets.json', 'offline-worker.js', 'flutter_service_worker.js', '_headers', '_redirects') -and $_.FullName -notmatch '[\\/]bodega3d[\\/]' -and
         $_.Extension -notin @('.map', '.symbols')
     } | ForEach-Object { $_.FullName.Substring($abastoWebRoot.Length + 1).Replace('\','/') })
     $abastoFiles | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $abastoWebRoot 'offline-assets.json') -Encoding utf8

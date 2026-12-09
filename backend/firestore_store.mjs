@@ -75,7 +75,7 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         return result;
       });
     },
-    changePoint(id, fields, { owner, reporter }) {
+    changePoint(id, fields, { owner, reporter, reporterName = '' }) {
       return db.runTransaction(async (transaction) => {
         const ref = pointRef(id);
         const point = requiredPoint(publicPoint((await transaction.get(ref)).data()));
@@ -83,12 +83,21 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         if (reporter !== undefined) {
           transaction.create(userReports(reporter).doc(), {
             puntoId: id, nombre: point.nombre, zona: point.zona,
-            estado: fields.estado, fecha: fields.ultimaActualizacion,
+            estado: fields.estado, fecha: fields.ultimaActualizacion, autor: reporterName,
           });
         }
         transaction.update(ref, fields);
         return publicPoint({ ...point, ...fields });
       });
+    },
+    async listAllReports() {
+      // Las entradas de historial viven en report_histories/{usuario}/entries.
+      const snapshot = await db.collectionGroup('entries').get();
+      return snapshot.docs
+        .filter((doc) => doc.ref.parent.parent?.parent?.id === 'report_histories')
+        .map((doc) => ({ autor: '', ...doc.data() }))
+        .sort((a, b) => b.fecha.localeCompare(a.fecha))
+        .slice(0, 500);
     },
     async listReports(id) {
       const snapshot = await userReports(id).orderBy('fecha', 'desc').get();

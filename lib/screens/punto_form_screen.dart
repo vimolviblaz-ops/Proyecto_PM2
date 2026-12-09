@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/demo_data.dart';
 import '../database/http_abasto_repository.dart';
+import '../main.dart';
 import '../models/punto_distribucion.dart';
+import '../widgets/common/app_background.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/highlight_title.dart';
 
 class PuntoFormScreen extends StatefulWidget {
-  const PuntoFormScreen({super.key, required this.repository, this.punto});
-  final HttpAbastoRepository repository;
+  const PuntoFormScreen({super.key, this.punto});
   final PuntoDistribucion? punto;
   @override
   State<PuntoFormScreen> createState() => _PuntoFormScreenState();
@@ -24,8 +27,17 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
   late String _zona = widget.punto?.zona ?? zonas[1],
       _tipo = widget.punto?.tipoInsumo ?? tipos[1],
       _estado = widget.punto?.estado ?? estados.first;
+  late final Map<String, String> _inventario = Map.of(
+    widget.punto?.inventario ?? const {},
+  );
   bool _busy = false;
   String? _error;
+
+  String get _principal => switch (_tipo) {
+    'Garrafa GLP' => 'Gas GLP',
+    'Agua' => 'Agua',
+    _ => 'Alimentos',
+  };
   @override
   void dispose() {
     for (final c in [_nombre, _direccion, _telefono, _precio, _horario]) {
@@ -45,7 +57,7 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
       _error = null;
     });
     try {
-      final saved = await widget.repository.guardarPunto(
+      final saved = await AppScope.read(context).guardarPunto(
         PuntoDistribucion(
           id: widget.punto?.id,
           nombre: _nombre.text.trim(),
@@ -59,7 +71,10 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
           ultimaActualizacion:
               widget.punto?.ultimaActualizacion ??
               DateTime.now().toIso8601String(),
-        ),
+          inventario: Map.of(_inventario),
+          latitud: widget.punto?.latitud,
+          longitud: widget.punto?.longitud,
+        )..propietarioId = widget.punto?.propietarioId,
       );
       if (mounted) Navigator.pop(context, saved);
     } on ApiException catch (error) {
@@ -84,158 +99,198 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
           widget.punto == null ? 'Registrar un punto' : 'Editar punto',
         ),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Text(
-                  widget.punto == null
-                      ? 'Acerca lo esencial a tu barrio.'
-                      : 'Mantén la información al día.',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Registra información que tengas autorización para publicar. El punto será visible para los usuarios del servicio.',
-                ),
-                const SizedBox(height: 24),
-                TextFormField(
-                  controller: _nombre,
-                  enabled: !_busy,
-                  maxLength: 100,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del establecimiento',
+      body: AppBackground(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Form(
+              key: _form,
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  HighlightTitle(
+                    widget.punto == null
+                        ? 'Acerca lo esencial a tu barrio'
+                        : 'Mantén la información al día',
+                    highlight: widget.punto == null ? 'tu barrio' : 'al día',
                   ),
-                  validator: (v) => _required(v, 3),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _zona,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Zona'),
-                  items: zonas
-                      .skip(1)
-                      .map((z) => DropdownMenuItem(value: z, child: Text(z)))
-                      .toList(),
-                  onChanged: _busy ? null : (v) => setState(() => _zona = v!),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _tipo,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Insumo'),
-                  items: tipos
-                      .skip(1)
-                      .map((z) => DropdownMenuItem(value: z, child: Text(z)))
-                      .toList(),
-                  onChanged: _busy ? null : (v) => setState(() => _tipo = v!),
-                ),
-                const SizedBox(height: 16),
-                if (widget.punto == null) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _estado,
-                    isExpanded: true,
+                  const SizedBox(height: 12),
+                  Text(
+                    AppScope.read(context).esComunidad
+                        ? 'Registra información que tengas autorización para publicar. El punto será visible para los usuarios del servicio.'
+                        : 'Como administrador, el punto queda en el catálogo de este dispositivo y aparece en la lista y el mapa de su zona.',
+                  ),
+                  const SizedBox(height: 24),
+                  TextFormField(
+                    controller: _nombre,
+                    enabled: !_busy,
+                    maxLength: 100,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
-                      labelText: 'Disponibilidad inicial',
+                      labelText: 'Nombre del establecimiento',
                     ),
-                    items: estados
+                    validator: (v) => _required(v, 3),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _zona,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Zona'),
+                    items: zonas
+                        .skip(1)
                         .map((z) => DropdownMenuItem(value: z, child: Text(z)))
                         .toList(),
-                    onChanged: _busy
+                    onChanged: _busy ? null : (v) => setState(() => _zona = v!),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _tipo,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Insumo'),
+                    items: tipos
+                        .skip(1)
+                        .map((z) => DropdownMenuItem(value: z, child: Text(z)))
+                        .toList(),
+                    onChanged: _busy ? null : (v) => setState(() => _tipo = v!),
+                  ),
+                  const SizedBox(height: 16),
+                  if (widget.punto == null) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _estado,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Disponibilidad inicial',
+                      ),
+                      items: estados
+                          .map(
+                            (z) => DropdownMenuItem(value: z, child: Text(z)),
+                          )
+                          .toList(),
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() => _estado = v!),
+                    ),
+                    const SizedBox(height: 16),
+                  ] else ...[
+                    const Text(
+                      'La disponibilidad se actualiza desde «Reportar disponibilidad» para conservar su historial.',
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    'Otras secciones de la bodega',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final s in seccionesBodega)
+                    if (s != _principal)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _inventario[s] ?? '',
+                          isExpanded: true,
+                          decoration: InputDecoration(labelText: s),
+                          items: [
+                            const DropdownMenuItem(
+                              value: '',
+                              child: Text('No vende'),
+                            ),
+                            for (final e in estados)
+                              DropdownMenuItem(value: e, child: Text(e)),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() {
+                                  if (v == null || v.isEmpty) {
+                                    _inventario.remove(s);
+                                  } else {
+                                    _inventario[s] = v;
+                                  }
+                                }),
+                        ),
+                      ),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _precio,
+                    enabled: !_busy,
+                    textInputAction: TextInputAction.next,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Precio referencial',
+                      prefixText: 'Bs ',
+                    ),
+                    validator: (v) {
+                      final n = double.tryParse(
+                        (v ?? '').trim().replaceAll(',', '.'),
+                      );
+                      return n == null || !n.isFinite || n < 0 || n > 100000
+                          ? 'Ingresa un precio entre 0 y 100000.'
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _direccion,
+                    enabled: !_busy,
+                    maxLength: 200,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Dirección'),
+                    validator: (v) => _required(v, 5),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _horario,
+                    enabled: !_busy,
+                    maxLength: 100,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Horario de atención',
+                      hintText: 'Lun–Sáb, 08:00–18:00',
+                    ),
+                    validator: (v) => _required(v, 3),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _telefono,
+                    enabled: !_busy,
+                    maxLength: 20,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      labelText: 'Teléfono de contacto',
+                    ),
+                    validator: (v) =>
+                        RegExp(r'^\+?[\d\s()-]{8,20}$')
+                                .hasMatch(v?.trim() ?? '') &&
+                            (v ?? '').replaceAll(RegExp(r'\D'), '').length >= 8
                         ? null
-                        : (v) => setState(() => _estado = v!),
+                        : 'Ingresa un teléfono válido (al menos 8 dígitos).',
                   ),
-                  const SizedBox(height: 16),
-                ] else ...[
-                  const Text(
-                    'La disponibilidad se actualiza desde «Reportar disponibilidad» para conservar su historial.',
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                TextFormField(
-                  controller: _precio,
-                  enabled: !_busy,
-                  textInputAction: TextInputAction.next,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Precio referencial',
-                    prefixText: 'Bs ',
-                  ),
-                  validator: (v) {
-                    final n = double.tryParse(
-                      (v ?? '').trim().replaceAll(',', '.'),
-                    );
-                    return n == null || !n.isFinite || n < 0 || n > 100000
-                        ? 'Ingresa un precio entre 0 y 100000.'
-                        : null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _direccion,
-                  enabled: !_busy,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Dirección'),
-                  validator: (v) => _required(v, 5),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _horario,
-                  enabled: !_busy,
-                  maxLength: 100,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Horario de atención',
-                    hintText: 'Lun–Sáb, 08:00–18:00',
-                  ),
-                  validator: (v) => _required(v, 3),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _telefono,
-                  enabled: !_busy,
-                  maxLength: 20,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Teléfono de contacto',
-                  ),
-                  validator: (v) =>
-                      RegExp(r'^\+?[\d\s()-]{8,20}$')
-                              .hasMatch(v?.trim() ?? '') &&
-                          (v ?? '').replaceAll(RegExp(r'\D'), '').length >= 8
-                      ? null
-                      : 'Ingresa un teléfono válido (al menos 8 dígitos).',
-                ),
-                const SizedBox(height: 24),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                  const SizedBox(height: 24),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
                     ),
+                  AppButton(
+                    label: 'Guardar punto',
+                    icon: Icons.check_rounded,
+                    busy: _busy,
+                    onPressed: _save,
                   ),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _save,
-                  icon: const Icon(Icons.check_rounded),
-                  label: Text(_busy ? 'Guardando…' : 'Guardar punto'),
-                ),
-                const SizedBox(height: 24),
-              ],
+                  const SizedBox(height: 24),
+                ],
+              ),
             ),
           ),
         ),

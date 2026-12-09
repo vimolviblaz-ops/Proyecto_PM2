@@ -1,5 +1,7 @@
 # AbastoZona 1.3: diseño y trazabilidad
 
+> Documento histórico de la versión 1.3. La entrega final (2.0) está en [docs/ENTREGA_FINAL.md](docs/ENTREGA_FINAL.md).
+
 Fuente revisada: `D:/Descargas/Tarea1_Planificacion_AbastoZona.docx`, 2 de diciembre de 2026, secciones 1 y 4. El documento define un MVP local, con datos de ejemplo, SQLite y consulta sin conexión. Autenticación, nube, mapas y notificaciones figuran como ampliaciones futuras.
 
 ## Dirección de diseño

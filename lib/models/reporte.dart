@@ -1,3 +1,4 @@
+/// Reporte de disponibilidad hecho por un vecino sobre un punto.
 class Reporte {
   const Reporte({
     required this.puntoId,
@@ -5,10 +6,20 @@ class Reporte {
     required this.zona,
     required this.estado,
     required this.fecha,
+    this.comentario = '',
+    this.detalles = const [],
+    this.autor = '',
   });
   final int puntoId;
   final String nombre, zona, estado;
   final DateTime fecha;
+
+  /// Comentario libre (opcional) del paso 3 del reporte.
+  final String comentario;
+
+  /// Detalles marcados en el paso 2 ("Hay fila", "Llegó camión"...).
+  final List<String> detalles;
+  final String autor;
 
   Map<String, Object> toMap() => {
     'puntoId': puntoId,
@@ -16,6 +27,9 @@ class Reporte {
     'zona': zona,
     'estado': estado,
     'fecha': fecha.toIso8601String(),
+    'comentario': comentario,
+    'detalles': detalles.join('|'),
+    'autor': autor,
   };
 
   factory Reporte.fromMap(Map<String, Object?> map) => Reporte(
@@ -24,5 +38,19 @@ class Reporte {
     zona: map['zona'] as String,
     estado: map['estado'] as String,
     fecha: DateTime.parse(map['fecha'] as String),
+    comentario: (map['comentario'] as String?) ?? '',
+    detalles: switch (map['detalles']) {
+      final String s when s.isNotEmpty => s.split('|'),
+      final List<Object?> l => l.whereType<String>().toList(),
+      _ => const [],
+    },
+    autor: (map['autor'] as String?) ?? '',
   );
+}
+
+/// Datos extra que acompañan un reporte.
+class DetalleReporte {
+  const DetalleReporte({this.comentario = '', this.detalles = const []});
+  final String comentario;
+  final List<String> detalles;
 }

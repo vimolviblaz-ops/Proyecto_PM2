@@ -1,482 +1,254 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/demo_data.dart';
+import '../main.dart';
 import '../models/punto_distribucion.dart';
 import '../theme/app_theme.dart';
-import '../widgets/punto_card.dart';
-import '../widgets/motion.dart';
-import '../widgets/brand.dart';
+import '../widgets/bodega/mini_bodega.dart';
+import '../widgets/common/app_background.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/map_view.dart';
+import '../widgets/common/point_card.dart';
+import '../widgets/common/ranking_bar.dart';
+import '../widgets/common/screen_header.dart';
+import '../widgets/common/status_pill.dart';
+import '../widgets/effects/micro.dart';
+import '../widgets/effects/split_text.dart';
+import '../widgets/effects/staggered_entrance.dart';
+import 'opiniones.dart';
+import 'punto_form_screen.dart';
+import 'reportar_screen.dart';
+import 'requiere_cuenta.dart';
 
-class DetalleScreen extends StatefulWidget {
-  const DetalleScreen({
-    super.key,
-    required this.punto,
-    required this.favorita,
-    required this.onFavorite,
-    required this.onReport,
-    required this.persistente,
-    this.compartido = false,
-    this.beforeWrite,
-    this.puedeEditar,
-    this.onEdit,
-    this.onDelete,
-  });
+/// Detalle de un punto: estado, mapa, disponibilidad reportada, historial,
+/// horario y contacto.
+class DetalleScreen extends StatelessWidget {
+  const DetalleScreen({super.key, required this.punto});
   final PuntoDistribucion punto;
-  final bool favorita, persistente;
-  final bool compartido;
-  final Future<bool> Function()? beforeWrite;
-  final bool Function()? puedeEditar;
-  final Future<void> Function()? onEdit, onDelete;
-  final Future<void> Function(bool) onFavorite;
-  final Future<void> Function(String) onReport;
-  @override
-  State<DetalleScreen> createState() => _DetalleScreenState();
-}
-
-class _DetalleScreenState extends State<DetalleScreen> {
-  late bool _favorita = widget.favorita;
-  bool _busy = false;
-  Future<void> _favorite() async {
-    if (widget.beforeWrite != null && !await widget.beforeWrite!()) return;
-    if (!mounted) return;
-    setState(() => _busy = true);
-    try {
-      await widget.onFavorite(!_favorita);
-      if (mounted) setState(() => _favorita = !_favorita);
-    } catch (_) {
-      if (mounted) _message('No se pudo guardar la zona. Intenta de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _message(String text) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _reportar() async {
-    if (widget.beforeWrite != null && !await widget.beforeWrite!()) return;
-    if (!mounted) return;
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) {
-        String selected = widget.punto.estado;
-        return StatefulBuilder(
-          builder: (context, update) => SafeArea(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '¿Cómo está el abastecimiento?',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      widget.compartido
-                          ? 'Tu reporte actualizará la disponibilidad que ven otros usuarios del servicio. Registra solo lo que hayas podido confirmar.'
-                          : 'Tu reporte se guardará ${widget.persistente ? 'en este dispositivo' : 'solo durante esta vista previa'}. No se comparte con otros vecinos.',
-                    ),
-                    const SizedBox(height: 20),
-                    ...estados.map(
-                      (s) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.all(16),
-                            side: BorderSide(
-                              color: selected == s
-                                  ? AppColors.ink
-                                  : AppColors.line,
-                              width: selected == s ? 2 : 1,
-                            ),
-                          ),
-                          onPressed: () => update(() => selected = s),
-                          child: Row(
-                            children: [
-                              EstadoBadge(s),
-                              const Spacer(),
-                              if (selected == s) const Icon(Icons.check_circle),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, selected),
-                      child: const Text('Guardar reporte'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    if (result == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await widget.onReport(result);
-      if (mounted) {
-        setState(() {});
-        _message(
-          widget.compartido
-              ? 'Reporte compartido con el servicio'
-              : 'Reporte guardado en este dispositivo',
-        );
-      }
-    } catch (_) {
-      if (mounted) _message('No se pudo guardar el reporte. Intenta de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _edit() async {
-    setState(() => _busy = true);
-    try {
-      await widget.onEdit!();
-    } catch (_) {
-      if (mounted) _message('No se pudo editar el punto. Intenta de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('¿Retirar este punto?'),
-        content: const Text(
-          'Dejará de aparecer en el catálogo. Los reportes anteriores se conservarán en el historial.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Retirar punto'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await widget.onDelete!();
-    } catch (_) {
-      if (mounted) _message('No se pudo retirar el punto. Intenta de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.punto;
-    final presentacion = widget.compartido
-        ? 'Confirma presentación y precio'
-        : p.tipoInsumo == 'Garrafa GLP'
-        ? 'Garrafa de 10 kg'
-        : p.tipoInsumo == 'Agua'
-        ? 'Bidón de 20 litros'
-        : 'Paquete de insumos básicos';
+    final state = AppScope.of(context);
+    final p = context.palette;
+    final t = context.type;
+    // El punto puede haberse actualizado en el estado global.
+    final actual =
+        state.puntos.where((x) => x.id == punto.id).firstOrNull ?? punto;
+    final reportes = state.reportesDe(actual.id!);
+    final favorita = state.favoritas.contains(actual.zona);
+    final propio = state.puedeGestionar(actual);
+    final conteo = {
+      for (final e in estados) e: reportes.where((r) => r.estado == e).length,
+    };
+    final totalReportes = reportes.length;
+    var i = 0;
+    Widget r(Widget w) => Reveal(index: i++, child: w);
+
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.pale,
-        title: const Text('Detalle del punto'),
-        actions: [
-          if (widget.onEdit != null && (widget.puedeEditar?.call() ?? false))
-            IconButton(
-              tooltip: 'Editar punto',
-              onPressed: _busy ? null : _edit,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          IconButton(
-            tooltip: _favorita
-                ? 'Quitar zona favorita'
-                : 'Guardar zona favorita',
-            onPressed: _busy ? null : _favorite,
-            icon: AnimatedSwitcher(
-              duration: motionDuration(context, 200),
-              child: Icon(
-                key: ValueKey(_favorita),
-                _favorita ? Icons.star_rounded : Icons.star_outline_rounded,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Copiar información del punto',
-            onPressed: () => _copiarInfo(p),
-            icon: const Icon(Icons.ios_share_rounded),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      bottomNavigationBar: _barraInferior(p),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+      body: AppBackground(
+        child: SafeArea(
+          child: Column(
             children: [
-              ColoredBox(
-                color: AppColors.pale,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
-                  child: AspectRatio(
-                    aspectRatio: 1.45,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: Stack(
-                        fit: StackFit.expand,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.screen,
+                    Space.s,
+                    Space.screen,
+                    Space.xl,
+                  ),
+                  children: [
+                    MaxWidth(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Hero(
-                            tag: 'foto-${p.id}',
-                            child: Foto(fotoInsumo(p.tipoInsumo)),
-                          ),
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              color: Colors.black.withValues(alpha: .5),
-                              child: const Text(
-                                'Fotografía ilustrativa',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
+                          ScreenHeader(
+                            title: actual.nombre,
+                            step: 3,
+                            leading: IconButton(
+                              tooltip: 'Volver',
+                              onPressed: () => Navigator.maybePop(context),
+                              icon: const Icon(Icons.arrow_back_rounded),
+                            ),
+                            trailing: propio
+                                ? _MenuPropietario(punto: actual)
+                                : null,
+                            titleWidget: Hero(
+                              tag: 'punto-${actual.id}',
+                              flightShuttleBuilder: heroShuttle,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      t.caps(
+                                        '${actual.zona} · ${actual.tipoInsumo}',
+                                      ),
+                                      style: t.label(color: p.accent),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Semantics(
+                                      header: true,
+                                      child: SplitText(
+                                        actual.nombre,
+                                        style: t.display(32),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Caps(
-                            'Zona ${p.zona}',
-                            size: 10.5,
-                            color: AppColors.muted,
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 15,
-                          color: AppColors.muted,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      p.nombre,
-                      style: Theme.of(context).textTheme.headlineSmall!
-                          .copyWith(fontSize: 21),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      presentacion,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Bs ${p.precio.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          width: 14,
-                          height: 14,
-                          alignment: Alignment.center,
-                          color: AppColors.ink,
-                          child: Icon(
-                            iconoInsumo(p.tipoInsumo),
-                            size: 10,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Expanded(
-                          child: Text(
-                            'Precio referencial aportado al catálogo',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    if (DateTime.tryParse(p.ultimaActualizacion)
-                        case final fecha?
-                        when DateTime.now().difference(fecha).inHours >= 24)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _caja(
-                          child: const Text(
-                            'Información de hace más de 24 horas. Confirma la disponibilidad antes de salir.',
-                            style: TextStyle(
-                              color: Color(0xFF8A5A00),
-                              fontSize: 12,
+                            subtitle: Text(
+                              actual.direccion,
+                              style: t.secondary(15),
                             ),
                           ),
-                        ),
-                      ),
-                    _caja(
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Caps(
-                              'Confirma antes de salir',
-                              size: 9.5,
-                              color: AppColors.muted,
+                          const SizedBox(height: Space.xl),
+                          r(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: [
+                                StatusPill(
+                                  actual.estado,
+                                  large: true,
+                                  fresh: datoReciente(actual),
+                                ),
+                                Text(
+                                  'Actualizado ${haceCuanto(actual.fechaActualizacion)}',
+                                  style: t.mono(13, 600),
+                                ),
+                              ],
                             ),
                           ),
-                          Icon(
-                            Icons.info_rounded,
-                            size: 16,
-                            color: AppColors.muted.withValues(alpha: .7),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _caja(
-                      child: Row(
-                        children: [
-                          Icon(
-                            _favorita
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
+                          const SizedBox(height: Space.xl),
+                          r(MiniBodega(punto: actual)),
+                          const SizedBox(height: Space.xl),
+                          r(MiniMap(punto: actual)),
+                          const SizedBox(height: Space.xl),
+                          r(
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Caps(
-                                  _favorita
-                                      ? 'Zona guardada'
-                                      : 'Guardar zona ${p.zona}',
-                                  size: 10.5,
-                                  underline: true,
+                                Expanded(
+                                  child: _Dato(
+                                    etiqueta: 'Precio',
+                                    valor: precioBs(actual.precio),
+                                    detalle: 'referencial',
+                                  ),
                                 ),
-                                const SizedBox(height: 3),
-                                const Text(
-                                  'Ten sus puntos siempre a mano.',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.muted,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _Dato(
+                                    etiqueta: 'Horario',
+                                    valor: actual.horario,
+                                    detalle: 'lunes a sábado',
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          PillButton(
-                            label: _favorita ? 'Guardada' : 'Guardar',
-                            icon: _favorita
-                                ? Icons.check_rounded
-                                : Icons.add_rounded,
-                            filled: _favorita,
-                            onPressed: _busy ? null : _favorite,
+                          const SizedBox(height: 12),
+                          r(
+                            _Dato(
+                              etiqueta: 'Contacto',
+                              valor: actual.telefono,
+                              detalle: 'Toca para copiar',
+                              onTap: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: actual.telefono),
+                                );
+                                if (context.mounted) {
+                                  mostrarMensaje(context, 'Teléfono copiado');
+                                }
+                              },
+                              icon: Icons.copy_rounded,
+                            ),
                           ),
+                          const SizedBox(height: 12),
+                          r(
+                            AppButton(
+                              label: 'Llamar a la tienda',
+                              icon: Icons.call_outlined,
+                              secondary: true,
+                              onPressed: () => llamar(context, actual.telefono),
+                            ),
+                          ),
+                          const SizedBox(height: Space.xxl),
+                          r(
+                            SectionLabel(
+                              'Disponibilidad reportada',
+                              trailing: Text(
+                                '$totalReportes reportes',
+                                style: t.mono(12),
+                              ),
+                            ),
+                          ),
+                          if (totalReportes == 0)
+                            r(
+                              Text(
+                                'Aún no hay reportes de este punto. Sé el primero en contar cómo está.',
+                                style: t.secondary(14),
+                              ),
+                            )
+                          else
+                            for (final (k, e) in estados.indexed) ...[
+                              r(
+                                Discarded(
+                                  discarded: conteo[e] == 0,
+                                  child: RankingBar(
+                                    label: etiquetaEstado(e),
+                                    value: (conteo[e]! * 100 / totalReportes)
+                                        .round(),
+                                    max: 100,
+                                    suffix: ' %',
+                                    color: p.estado(e),
+                                    index: k,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                          if (reportes.isNotEmpty) ...[
+                            const SizedBox(height: Space.xl),
+                            r(const SectionLabel('Reportes recientes')),
+                            for (final rep in reportes.take(5))
+                              r(
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _Cita(
+                                    texto: _textoReporte(
+                                      rep.estado,
+                                      rep.detalles,
+                                      rep.comentario,
+                                    ),
+                                    pie:
+                                        '${rep.autor.isEmpty ? 'Vecino' : rep.autor} · ${haceCuanto(rep.fecha)}',
+                                    color: p.estado(rep.estado),
+                                  ),
+                                ),
+                              ),
+                          ],
+                          const SizedBox(height: Space.xxl),
+                          r(OpinionesSeccion(punto: actual)),
+                          if (!state.repo.persistente) ...[
+                            const SizedBox(height: Space.l),
+                            Text(
+                              'Vista previa: los cambios no se guardan al cerrar.',
+                              style: t.secondary(12),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _etiqueta(nombreInsumo(p.tipoInsumo)),
-                        _etiqueta(p.zona),
-                        if (!widget.compartido) _etiqueta('Datos de ejemplo'),
-                      ],
-                    ),
-                    const SizedBox(height: 26),
-                    const Caps('Información', size: 12),
-                    const SizedBox(height: 6),
-                    _info(Icons.location_on_outlined, 'Dirección', p.direccion),
-                    _info(
-                      Icons.schedule_rounded,
-                      'Horario de atención',
-                      p.horario,
-                    ),
-                    _info(
-                      Icons.phone_outlined,
-                      widget.compartido
-                          ? 'Teléfono de contacto'
-                          : 'Teléfono de ejemplo',
-                      p.telefono,
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => _copiarInfo(p),
-                        icon: const Icon(Icons.content_copy_rounded, size: 15),
-                        label: const Text('Copiar información del punto'),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (widget.onDelete != null &&
-                        (widget.puedeEditar?.call() ?? false))
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _busy ? null : _delete,
-                          style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFFA63D3D),
-                          ),
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          label: const Text('Retirar punto del catálogo'),
-                        ),
-                      ),
-                    Text(
-                      widget.compartido
-                          ? 'Información aportada por usuarios, sin verificación oficial. Confirma la disponibilidad antes de salir.'
-                          : 'Datos de demostración. Las direcciones, teléfonos y precios son ejemplos; confirma la disponibilidad antes de salir.',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        height: 1.5,
-                      ),
-                    ),
                   ],
                 ),
               ),
+              _BarraAcciones(punto: actual, favorita: favorita),
             ],
           ),
         ),
@@ -484,137 +256,244 @@ class _DetalleScreenState extends State<DetalleScreen> {
     );
   }
 
-  Future<void> _copiarInfo(PuntoDistribucion p) async {
-    await Clipboard.setData(
-      ClipboardData(
-        text:
-            '${p.nombre}\nZona ${p.zona}\n${p.direccion}\n${p.horario}\n'
-            '${p.tipoInsumo}: ${p.estado}\nBs ${p.precio.toStringAsFixed(2)} (referencial)\n'
-            'Actualizado ${horaActualizacion(p.ultimaActualizacion)}\n'
-            '${widget.compartido ? 'AbastoZona · Información aportada por usuarios.' : 'AbastoZona · Datos ficticios de demostración.'}',
-      ),
-    );
-    if (mounted) _message('Información del punto copiada');
+  static String _textoReporte(
+    String estado,
+    List<String> detalles,
+    String comentario,
+  ) {
+    if (comentario.isNotEmpty) return comentario;
+    final base = switch (estado) {
+      'Disponible' => 'Hay stock',
+      'Poco stock' => 'Quedan pocos',
+      _ => 'Ya no hay',
+    };
+    return detalles.isEmpty ? base : '$base. ${detalles.join(', ')}.';
   }
+}
 
-  /// Franja de disponibilidad + acciones fijas, como la barra de compra.
-  Widget _barraInferior(PuntoDistribucion p) => Material(
-    color: Colors.white,
-    child: SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnimatedContainer(
-            duration: motionDuration(context, 220),
-            color: fondoEstado(p.estado),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.schedule_rounded,
-                  size: 13,
-                  color: colorEstado(p.estado),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Caps(
-                    '${p.estado} · ${horaActualizacion(p.ultimaActualizacion)}',
-                    size: 9.5,
-                    color: colorEstado(p.estado),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 52,
-                      height: 52,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          side: const BorderSide(color: AppColors.line),
-                        ),
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: p.telefono),
-                          );
-                          if (mounted) _message('Teléfono copiado');
-                        },
-                        child: const Tooltip(
-                          message: 'Copiar teléfono',
-                          child: Icon(Icons.phone_outlined, size: 20),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _busy ? null : _reportar,
-                        child: Text(
-                          _busy ? 'GUARDANDO…' : 'REPORTAR DISPONIBILIDAD',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
+class _BarraAcciones extends StatelessWidget {
+  const _BarraAcciones({required this.punto, required this.favorita});
+  final PuntoDistribucion punto;
+  final bool favorita;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final state = AppScope.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: p.background,
+        border: Border(top: BorderSide(color: p.border)),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        Space.screen,
+        Space.m,
+        Space.screen,
+        Space.m,
+      ),
+      child: MaxWidth(
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 52,
+              decoration: BoxDecoration(
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(Space.rButton),
+              ),
+              child: Center(
+                child: FavoriteButton(
+                  active: favorita,
+                  zona: punto.zona,
+                  onPressed: () async {
+                    if (!await exigirCuenta(context, 'guardar zonas')) return;
+                    try {
+                      await state.toggleFavorita(punto.zona);
+                      if (context.mounted) {
+                        mostrarMensaje(
+                          context,
+                          favorita
+                              ? '${punto.zona} quitada de tus zonas'
+                              : '${punto.zona} guardada para ver sin conexión',
+                        );
+                      }
+                    } catch (_) {
+                      if (context.mounted) {
+                        mostrarMensaje(context, 'No se pudo guardar la zona.');
+                      }
+                    }
+                  },
                 ),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AppButton(
+                label: 'Reportar estado',
+                icon: Icons.campaign_outlined,
+                onPressed: () async {
+                  if (!await exigirCuenta(context, 'reportar el estado')) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  await Navigator.push(
+                    context,
+                    appRoute(context, ReportarScreen(punto: punto)),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuPropietario extends StatelessWidget {
+  const _MenuPropietario({required this.punto});
+  final PuntoDistribucion punto;
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.read(context);
+    return PopupMenuButton<String>(
+      tooltip: 'Opciones del punto',
+      icon: const Icon(Icons.more_horiz_rounded),
+      onSelected: (v) async {
+        if (v == 'editar') {
+          final saved = await Navigator.push<PuntoDistribucion>(
+            context,
+            appRoute(context, PuntoFormScreen(punto: punto)),
+          );
+          if (saved != null && context.mounted) {
+            mostrarMensaje(context, 'Punto actualizado');
+          }
+          return;
+        }
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('¿Retirar este punto?'),
+            content: const Text(
+              'Dejará de verse en el catálogo. Los reportes anteriores se conservan.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancelar'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Retirar'),
+              ),
+            ],
           ),
+        );
+        if (ok == true && context.mounted) {
+          try {
+            await state.eliminarPunto(punto);
+            if (context.mounted) Navigator.pop(context);
+          } catch (e) {
+            if (context.mounted) mostrarMensaje(context, '$e');
+          }
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'editar', child: Text('Editar datos')),
+        PopupMenuItem(value: 'retirar', child: Text('Retirar punto')),
+      ],
+    );
+  }
+}
+
+class _Dato extends StatelessWidget {
+  const _Dato({
+    required this.etiqueta,
+    required this.valor,
+    this.detalle,
+    this.onTap,
+    this.icon,
+  });
+  final String etiqueta, valor;
+  final String? detalle;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = context.type;
+    return Semantics(
+      button: onTap != null,
+      label: '$etiqueta: $valor',
+      excludeSemantics: true,
+      child: SurfaceCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(Space.l),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.caps(etiqueta), style: t.label()),
+                  const SizedBox(height: 6),
+                  Text(valor, style: t.body(16, 650)),
+                  if (detalle != null) Text(detalle!, style: t.secondary(12)),
+                ],
+              ),
+            ),
+            if (icon != null) Icon(icon, size: 18, color: p.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Cita extends StatelessWidget {
+  const _Cita({required this.texto, required this.pie, required this.color});
+  final String texto, pie;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = context.type;
+    return Container(
+      padding: const EdgeInsets.all(Space.l),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(Space.rCard),
+        border: Border(left: BorderSide(color: color, width: 3)),
+        boxShadow: p.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('«$texto»', style: t.quote()),
+          const SizedBox(height: 8),
+          Text(t.caps(pie), style: t.label()),
         ],
       ),
-    ),
-  );
+    );
+  }
+}
 
-  Widget _caja({required Widget child}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-    decoration: BoxDecoration(
-      border: Border.all(color: AppColors.line),
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: child,
-  );
-
-  Widget _etiqueta(String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    decoration: BoxDecoration(
-      color: AppColors.pale,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(text, style: const TextStyle(fontSize: 11)),
-  );
-
-  Widget _info(IconData icon, String title, String value) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 14),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: AppColors.line)),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: AppColors.ink, size: 19),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Caps(title, size: 9.5, color: AppColors.muted),
-              const SizedBox(height: 3),
-              Text(value, style: const TextStyle(fontWeight: FontWeight.w500)),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+/// Abre el marcador del teléfono. Si el dispositivo no puede llamar (por
+/// ejemplo, un navegador de escritorio), copia el número.
+Future<void> llamar(BuildContext context, String telefono) async {
+  final numero = telefono.replaceAll(RegExp(r'[^\d+]'), '');
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri(scheme: 'tel', path: numero));
+  } catch (_) {
+    ok = false;
+  }
+  if (!ok) {
+    await Clipboard.setData(ClipboardData(text: telefono));
+    if (context.mounted) {
+      mostrarMensaje(
+        context,
+        'No se pudo abrir el teléfono aquí. Copiamos el número: $telefono',
+      );
+    }
+  }
 }

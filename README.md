@@ -1,92 +1,144 @@
-# AbastoZona 1.3
+# AbastoZona 2.0
 
-Aplicación Flutter para consultar gas GLP, agua e insumos básicos por zona. Incluye una landing fotográfica, una sección destacada de abastos, catálogo con filtros, detalle, reportes y zonas favoritas sin conexión. El modo principal cumple el MVP local del documento de planificación: SQLite y ocho puntos de ejemplo cargados una sola vez. El backend propio se conserva como modo Comunidad opcional.
+Aplicación Flutter (Android y web) para consultar y reportar **dónde hay gas GLP, agua e insumos básicos** en las zonas de Cochabamba. Pensada para momentos de escasez o bloqueos: cada vecino puede ver qué punto tiene stock, a qué precio y a qué hora se actualizó, y avisar a los demás. Funciona sin conexión.
 
-## Iniciar
+Proyecto final de **Programación Móvil**, Universidad Privada del Valle. Docente: Javier Vasquez Cruz.
 
-Requiere Flutter 3.50 y Dart 3.14. Para los scripts de vista previa y el modo Comunidad, Node.js 22.16 o posterior.
+| Inicio | Lista | Detalle | Reporte | Tema oscuro |
+| --- | --- | --- | --- | --- |
+| ![](docs/capturas/03_inicio.png) | ![](docs/capturas/04_puntos.png) | ![](docs/capturas/06_detalle.png) | ![](docs/capturas/09_reportar_gracias.png) | ![](docs/capturas/13_inicio_oscuro.png) |
 
-```powershell
-flutter pub get
-./INICIAR.ps1
-```
-
-El script abre http://localhost:8088 y prepara la API Comunidad en http://localhost:8089. Si no existe una compilación web, la genera. Para recompilar tras modificar el código:
-
-```powershell
-./COMPILAR_WEB.ps1
-```
-
-Para desarrollar con hot reload:
-
-```powershell
-./INICIAR.ps1 -Development
-# O, sin backend:
-flutter run -d edge --web-port 8088
-```
+Más capturas en [docs/capturas](docs/capturas) y el detalle de la entrega en [docs/ENTREGA_FINAL.md](docs/ENTREGA_FINAL.md).
 
 ## Funciones
 
-- Landing con fotografías locales, navegación y acceso directo a abastos, gas, agua y favoritas.
-- Lista con nombre, zona, insumo, disponibilidad, precio, horario y última actualización.
-- Búsqueda tolerante a tildes; filtros combinados por zona, insumo y estado; orden por nombre, precio o actualización.
-- Detalle con dirección, teléfono copiable, precio, horario, fecha y estado.
-- Reportes de disponibilidad con historial, persistidos en una transacción.
-- Zonas favoritas y sus puntos disponibles sin conexión y sin necesidad de cuenta en modo local.
-- Diseño adaptable, fotos con acercamiento al pasar el cursor, transiciones de categoría y pantalla, Hero entre tarjeta y detalle y confirmaciones animadas. Respeta movimiento reducido y texto ampliado.
-- Modo Comunidad con registro, sesión, puntos por propietario, reportes compartidos y favoritas por cuenta; requiere el servidor.
+- **Inicio de sesión y registro** con dos tipos de cuenta: *En este dispositivo* (SQLite, funciona sin red) o *Comunidad* (API propia con Cloud Firestore o SQLite en el servidor). También se puede **explorar sin cuenta**.
+- **Inicio** con el nombre de tu zona en letras gigantes con una foto en movimiento dentro, cinta de insumos, resumen por estado y puntos cercanos.
+- **Lista de puntos** con búsqueda tolerante a tildes, filtros combinados por **zona, insumo y estado**, orden por precio, nombre o actualización.
+- **Mapa** de Cochabamba (OpenStreetMap) con los puntos coloreados por estado.
+- **Detalle** con estado, mapa, precio, horario, teléfono copiable, porcentaje de disponibilidad reportada e historial de reportes.
+- **Reportar estado** en tres pasos (estado, detalles que viste, comentario). En Comunidad, si no hay señal, el reporte **queda en cola** y se envía al reconectar.
+- **Zonas favoritas sin conexión**: guardadas en el celular, con banner de conexión, última sincronización, deslizar para quitar y deshacer.
+- **Roles**: invitado, ciudadano y administrador (ver la tabla de abajo).
+- **Mini bodega animada**: al abrir una tienda se despliega el toldo y aparecen sus estantes por sección (gas, agua, alimentos, higiene, limpieza) con cajas del color de su disponibilidad.
+- **Llamar a la tienda**, **reseñas con estrellas** y **quejas** con motivo; el administrador las responde desde su panel.
+- **Avisos con sonido** que entran por la derecha y **campana** con contador y panel lateral: respuestas a quejas, cambios en tus zonas, reseñas y quejas nuevas (para administradores). Se pueden silenciar.
+- **Bienvenida y mini tutorial** la primera vez que entra cada cuenta (se puede volver a ver desde Perfil).
+- **Datos de prueba**: 16 puntos ficticios en 5 zonas con coordenadas, inventario por sección, 14 reseñas y 3 quejas.
+- **Panel de administración**: resumen del catálogo con contadores animados, alta, edición y retiro de puntos, todos los reportes con su autor y asignación de roles.
+- **Perfil**: rol, tema *Crema editorial* o *Terminal neón*, zona principal, historial de reportes y cierre de sesión.
+- Diseño adaptable (barra inferior en móvil, riel lateral en web), accesible con lector de pantalla, texto ampliado al 200 % y movimiento reducido.
 
-Los ocho puntos iniciales son ficticios y las fotografías representan categorías, no los establecimientos. No se simula stock real ni un servicio de pedidos o entregas.
+### Animaciones y efectos de texto
 
-## Guardado y uso offline
+Scramble (letras aleatorias que se fijan), split text (letras que entran una por una), texto con foto dentro de las letras, peso variable al pasar el dedo, cinta infinita sólida y de contorno, máquina de escribir con cursor, stickers con "pop", sacudida de campos con error, botones que se encogen al tocar, esqueletos con brillo, lupa que busca, glow que respira en el estado "Disponible", transición de tarjeta a detalle con Hero y cambio de tema animado. Todo respeta la opción de reducir movimiento del sistema.
 
-**Android, iOS y macOS:** SQLite mediante sqflite. **Windows y Linux:** SQLite mediante FFI en la carpeta de datos de la aplicación. **Web:** SQLite WebAssembly guardado en IndexedDB, con sus binarios incluidos en web/.
+## Roles y permisos
 
-El modo local permite consultar y modificar disponibilidad y favoritas sin acceder al backend. Los datos se conservan al cerrar y reabrir. En web, el almacenamiento pertenece al origen: mantén el mismo puerto; borrar los datos del sitio elimina la base local. El navegador puede aplicar sus políticas de cuota y retención.
+| Acción | Invitado | Ciudadano | Administrador |
+| --- | :-: | :-: | :-: |
+| Consultar puntos, filtros, detalle y mapa | Sí | Sí | Sí |
+| Reportar estado y guardar zonas sin conexión | No (se le invita a crear cuenta) | Sí | Sí |
+| Historial de sus reportes | No | Sí | Sí |
+| Registrar y editar puntos | No | Solo los suyos, en Comunidad | Todos |
+| Retirar puntos | No | Solo los suyos, en Comunidad | Todos |
+| Panel de administración: resumen, todos los reportes con autor | No | No | Sí |
+| Asignar roles | No | No | Sí (en el dispositivo; en Comunidad por configuración del servidor) |
 
-COMPILAR_WEB.ps1 compila sin CDN y prepara un service worker propio con los recursos estáticos. Después de una primera carga completa de la compilación servida por HTTP (localhost) o HTTPS, la app puede volver a abrirse sin red. El modo de desarrollo con flutter run no garantiza esa reapertura offline; la base sí conserva sus datos. Comunidad requiere conexión y no sincroniza automáticamente los cambios locales.
+- **Cuenta de administrador de demostración** (modo *En este dispositivo*): `admin@abastozona.bo` / `Admin.Cocha2026`. Se crea sola la primera vez que se abre la app si no hay ningún administrador. Para producción se debe cambiar.
+- Un administrador no puede quitarse su propio rol, así siempre queda al menos uno.
+- En **Comunidad** los administradores se definen en el servidor con `ABASTO_ADMIN_EMAILS` (correos separados por comas). Así nadie puede darse permisos desde la app.
 
-## Comunidad
+## Cómo ejecutarla
 
-Acceso desde «Abrir modo Comunidad» en la landing. Arranque manual de su API:
+Requiere **Flutter 3.50** (Dart 3.14). Para el modo Comunidad, **Node.js 22.16** o posterior.
 
-```powershell
-node backend/server.mjs
+```bash
+flutter pub get
+flutter run -d chrome          # web
+flutter run -d <dispositivo>   # Android
 ```
 
-La base backend/data/abasto.sqlite conserva cuentas, puntos, reportes y favoritas. Empieza vacía y está separada de los ejemplos locales. Para una API distinta: flutter run --dart-define=API_URL=https://tu-servicio.example. Para iniciar directamente con ese repositorio: añadir --dart-define=ABASTO_ONLINE=true.
-
-La sesión del cliente se mantiene en memoria. El usuario creador es el único autorizado a editar o retirar su punto; las reglas también se verifican en el servidor. El contrato se documenta en [backend/README.md](backend/README.md).
-
-## Verificación
+En Windows también están los scripts del equipo:
 
 ```powershell
-flutter analyze
-flutter test
-node --test backend/server.test.mjs
-./COMPILAR_WEB.ps1
-flutter build apk --debug
+./INICIAR.ps1                 # compila la web, la sirve en http://localhost:8088 y arranca la API en :8089
+./COMPILAR_WEB.ps1            # compilación web con service worker para uso offline
+flutter build apk --release   # APK de Android
 ```
 
-Las pruebas incluyen navegación desde la landing, abastos con el filtro aplicado, formularios, filtros combinados, reportes, favoritas, recuperación de errores, SQLite tras reapertura, migración desde v1, cliente HTTP contra un servidor real, texto al 200 % y capturas de móvil y escritorio. Las capturas están en test/previews/. Regenerar referencias únicamente después de revisar un cambio de diseño intencional.
+### Modo Comunidad (nube)
 
-## Documentación y recursos
+```bash
+node backend/server.mjs                           # API con SQLite en backend/data
+# Con Cloud Firestore:
+cd backend && npm install && cd ..
+ABASTO_STORAGE=firestore FIREBASE_PROJECT_ID=abastozona node backend/server.mjs
+```
 
-- [Diseño y matriz de requisitos](DISENO_Y_REQUISITOS.md), contrastados con Tarea1_Planificacion_AbastoZona.docx.
-- [Créditos de fotografías y tipografía](assets/photos/CREDITOS.md).
-- [Desarrollo del backend](DESARROLLO_REAL.md), registro de la etapa 1.2.
-- [Primera entrega local](ENTREGA.md) y [avance inicial](AVANCE.md), registros históricos.
+Para apuntar la app a otra API: `flutter run --dart-define=API_URL=https://tu-servicio`. Detalles del contrato y de Firestore en [backend/README.md](backend/README.md).
 
-Las fotografías, fuentes y binarios SQLite web se incluyen en el proyecto. Las licencias de Manrope y Roboto están en assets/fonts/.
+### Publicar la web
 
-## Equipo
+```bash
+tool/compilar_web.sh                          # build/web listo para cualquier hosting estático
+tool/compilar_web.sh --base-href /Proyecto_PM2/   # para GitHub Pages
+```
 
-| Integrante | Rol |
+En Windows, `COMPILAR_WEB.ps1` hace lo mismo. Al fusionar en `main`, GitHub Actions publica la web en GitHub Pages (`.github/workflows/pages.yml`) y en cada PR corre el análisis y las pruebas (`ci.yml`).
+
+### APK de publicación
+
+Copia `android/key.properties.example` como `android/key.properties`, crea el keystore con el comando que trae y ejecuta `flutter build apk --release`. Sin ese archivo el APK se firma con la clave de depuración (sirve para probar, no para Google Play).
+
+## Arquitectura
+
+```
+lib/
+  models/      PuntoDistribucion, Reporte, Usuario
+  data/        datos de ejemplo, zonas, catálogo y filtros
+  database/    SqliteAbastoRepository (v3), HttpAbastoRepository (Comunidad)
+  services/    LocalAuthService (PBKDF2) y ComunidadAuthService
+  state/       AppState: sesión, tema, filtros, favoritas, cola offline
+  theme/       colores, tipografías, tiempos de animación y ThemeData
+  widgets/
+    common/    encabezado, tarjetas, chips, barras, mapa, ventana de editor…
+    effects/   scramble, split, máscara, peso variable, marquee, cursor…
+  screens/     splash, login, registro, inicio, puntos, filtros, mapa,
+               detalle, reportar, favoritas, perfil, formulario de punto
+backend/       API Node.js (SQLite o Cloud Firestore)
+```
+
+### Almacenamiento
+
+| Plataforma | Base local |
 | --- | --- |
-| Alaitz Keyra Felipez Ledezma | Líder de proyecto / Scrum Master |
-| Jhoel Sebastian Mollo Ramirez | Repositorio y configuración |
-| Hugo Santiago Nava Gonzales | Diseño de interfaz |
+| Android / iOS / macOS | SQLite con `sqflite` |
+| Windows / Linux | SQLite con FFI |
+| Web | SQLite WebAssembly en IndexedDB |
 
-Programación Móvil — Universidad Privada del Valle. Los cambios quedan en el proyecto local. No se publican commits, no se cambia Trello ni se despliega un servicio público.
+Esquema SQLite v5: `puntos` (con coordenadas e inventario por sección), `resenas`, `quejas`, `notificaciones`, `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
 
-La entrega Android utiliza firma de depuración y conserva el identificador existente para mantener instalaciones. La publicación en tiendas, pruebas en dispositivos físicos y despliegue público con HTTPS siguen siendo tareas de distribución. Mapas y notificaciones están fuera del MVP definido en la planificación.
+## Pruebas
+
+```bash
+flutter analyze               # sin incidencias
+flutter test                  # 21 pruebas
+cd backend && node --test     # 4 pruebas de la API
+```
+
+Cubren: registro en dos pasos e inicio de sesión, contraseñas con vector de referencia PBKDF2, filtros combinados, detalle, reporte en tres pasos, favoritas, tema oscuro persistente, permisos por rol (invitado bloqueado al reportar, panel del administrador, alta de puntos y cambio de rol), Comunidad con reporte en cola sin señal y sincronización, migraciones SQLite v1 y v2, persistencia tras reabrir, cliente HTTP contra el servidor real y pantallas de 320 px con texto al 200 %.
+
+## Equipo y contribuciones
+
+| Integrante | Rol | Responsabilidades y aportes |
+| --- | --- | --- |
+| **Alaitz Keyra Felipez Ledezma** ([@keyrafelipez3-droid](https://github.com/keyrafelipez3-droid)) | Líder de proyecto / Scrum Master | Tema y MVP, tablero Trello, documentación. Modelo `PuntoDistribucion`, base SQLite v3 y migraciones, cuentas locales, zonas favoritas sin conexión, cola de reportes, integración final y rediseño 2.0. |
+| **Jhoel Sebastian Mollo Ramirez** ([@vimolviblaz-ops](https://github.com/vimolviblaz-ops)) | Repositorio y configuración | Proyecto Flutter y repositorio, ramas `main`/`develop`/`feature`, revisión y unión de PR. Filtros por zona, insumo y estado y función de reportar estado. |
+| **Hugo Santiago Nava Gonzales** ([@S0laReX](https://github.com/S0laReX)) | Diseño de interfaz (UI) | Bocetos en Figma, colores y estilos, pantallas de inicio, lista y detalle de la primera entrega, backend Comunidad y soporte Cloud Firestore. |
+
+El historial completo de commits está en GitHub (`git shortlog -sn --all`).
+
+## Licencias y créditos
+
+Fotografías de Unsplash, tipografías OFL de Google Fonts y mapa de © colaboradores de OpenStreetMap: ver [assets/photos/CREDITOS.md](assets/photos/CREDITOS.md). Los ocho puntos de ejemplo son ficticios.

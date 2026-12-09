@@ -22,10 +22,11 @@ Las respuestas usan `{ "data": ... }`; los errores usan `{ "error": { "message":
 | GET | `/api/points` | Catálogo público de puntos activos |
 | GET | `/api/points/:id` | Detalle público |
 | POST | `/api/points` | Usuario autenticado; asigna propietario |
-| PUT | `/api/points/:id` | Solo propietario; edita datos del establecimiento |
-| DELETE | `/api/points/:id` | Solo propietario; retirada lógica |
+| PUT | `/api/points/:id` | Propietario o administrador; edita datos del establecimiento |
+| DELETE | `/api/points/:id` | Propietario o administrador; retirada lógica |
 | POST | `/api/points/:id/reports` | Usuario autenticado; estado compartido y reporte atómicos |
 | GET | `/api/reports` | Historial de la cuenta autenticada |
+| GET | `/api/admin/reports` | Solo administrador; últimos 500 reportes de todos, con autor |
 | GET | `/api/favorites` | Zonas de la cuenta autenticada |
 | PUT / DELETE | `/api/favorites` | Guarda o quita `{ "zona": "Centro" }` |
 
@@ -47,6 +48,9 @@ SQLite utiliza claves foráneas, WAL y espera de bloqueo de cinco segundos. Para
 | `PORT` | `8089` |
 | `ABASTO_DB` | `backend/data/abasto.sqlite` |
 | `ABASTO_ALLOWED_ORIGINS` | `http://localhost:8088,http://127.0.0.1:8088` |
+| `ABASTO_ADMIN_EMAILS` | vacío (nadie es administrador). Correos separados por comas |
+
+El rol (`ciudadano` o `administrador`) se devuelve en `usuario.rol` al registrarse, iniciar sesión y en `/api/auth/me`. Se calcula en el servidor a partir de `ABASTO_ADMIN_EMAILS`: la app no puede elevar sus propios permisos.
 
 Para otro origen web, configura su URL exacta en `ABASTO_ALLOWED_ORIGINS`, separando varias con comas. La configuración no habilita un origen universal.
 

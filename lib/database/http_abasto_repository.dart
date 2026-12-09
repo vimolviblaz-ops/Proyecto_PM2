@@ -8,25 +8,35 @@ import '../models/reporte.dart';
 import 'abasto_repository.dart';
 
 class ApiException implements Exception {
-  const ApiException(this.message, [this.status]);
+  const ApiException(this.message, [this.status, this.sinConexion = false]);
   final String message;
   final int? status;
+
+  /// true cuando el servidor no respondió (sin red, caído o tiempo agotado).
+  final bool sinConexion;
   @override
   String toString() => message;
 }
 
 class Cuenta {
-  const Cuenta({required this.id, required this.nombre, required this.email});
+  const Cuenta({
+    required this.id,
+    required this.nombre,
+    required this.email,
+    this.rol = 'ciudadano',
+  });
   final int id;
-  final String nombre, email;
+  final String nombre, email, rol;
+  bool get esAdmin => rol == 'administrador';
   factory Cuenta.fromMap(Map<String, dynamic> map) => Cuenta(
     id: map['id'] as int,
     nombre: map['nombre'] as String,
     email: map['email'] as String,
+    rol: map['rol'] as String? ?? 'ciudadano',
   );
 }
 
-class HttpAbastoRepository extends AbastoRepository {
+class HttpAbastoRepository extends AbastoRepository implements GestorPuntos {
   HttpAbastoRepository(String url, {http.Client? client})
     : baseUrl = url.replaceFirst(RegExp(r'/+$'), ''),
       _client = client ?? http.Client();
@@ -73,12 +83,16 @@ class HttpAbastoRepository extends AbastoRepository {
     } on TimeoutException {
       throw const ApiException(
         'El servidor tardó demasiado. Intenta de nuevo.',
+        null,
+        true,
       );
     } on FormatException {
       throw const ApiException('El servidor devolvió una respuesta no válida.');
     } on http.ClientException {
       throw const ApiException(
         'No se pudo conectar con el servicio. Comprueba tu conexión.',
+        null,
+        true,
       );
     }
   }
@@ -102,13 +116,34 @@ class HttpAbastoRepository extends AbastoRepository {
   }
 
   Future<void> cerrarSesion() async {
-    if (_token != null) await _request('POST', '/api/auth/logout');
-    _token = null;
-    cuenta = null;
+    try {
+      if (_token != null) await _request('POST', '/api/auth/logout');
+    } finally {
+      _token = null;
+      cuenta = null;
+    }
+  }
+
+  /// Comprueba si la API responde (`GET /health`).
+  Future<bool> disponible() async {
+    try {
+      final r = await _client
+          .get(Uri.parse('$baseUrl/health'))
+          .timeout(const Duration(seconds: 4));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   bool puedeEditar(PuntoDistribucion punto) =>
-      cuenta != null && punto.propietarioId == cuenta!.id;
+      cuenta != null && (cuenta!.esAdmin || punto.propietarioId == cuenta!.id);
+
+  /// Todos los reportes de la comunidad, con su autor (solo administradores).
+  Future<List<Reporte>> reportesAdmin() async =>
+      (await _request('GET', '/api/admin/reports') as List)
+          .map((r) => Reporte.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList();
 
   @override
   Future<List<PuntoDistribucion>> cargarPuntos() async =>
@@ -136,7 +171,13 @@ class HttpAbastoRepository extends AbastoRepository {
   }
 
   @override
-  Future<void> reportar(int id, String estado, DateTime fecha) async {
+  Future<void> reportar(
+    int id,
+    String estado,
+    DateTime fecha, {
+    DetalleReporte detalle = const DetalleReporte(),
+    String autor = '',
+  }) async {
     final data = await _request('POST', '/api/points/$id/reports', {
       'estado': estado,
     });
@@ -145,6 +186,7 @@ class HttpAbastoRepository extends AbastoRepository {
     );
   }
 
+  @override
   Future<PuntoDistribucion> guardarPunto(PuntoDistribucion punto) async {
     final data = await _request(
       punto.id == null ? 'POST' : 'PUT',
@@ -154,6 +196,7 @@ class HttpAbastoRepository extends AbastoRepository {
     return PuntoDistribucion.fromMap(Map<String, dynamic>.from(data as Map));
   }
 
+  @override
   Future<void> eliminarPunto(int id) async {
     await _request('DELETE', '/api/points/$id');
   }
