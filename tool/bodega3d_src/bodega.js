@@ -18,7 +18,12 @@ const ETIQUETA = { Disponible: 'DISPONIBLE', 'Poco stock': 'POCOS INSUMOS', Agot
 const SECCIONES = (q.get('s') || 'Gas GLP:Disponible|Agua:Disponible|Alimentos:Poco stock|Higiene:Disponible|Limpieza:Agotado')
   .split('|').map((x) => x.split(':')).filter((x) => x.length === 2).slice(0, 6);
 
-const avisar = (tipo, extra = {}) => { try { parent.postMessage({ bodega3d: tipo, ...extra }, '*'); } catch (_) {} };
+const avisar = (tipo, extra = {}) => {
+  const datos = { bodega3d: tipo, ...extra };
+  // Dentro de la app de Android llega por un canal JavaScript.
+  if (window.Bodega3D?.postMessage) { try { window.Bodega3D.postMessage(JSON.stringify(datos)); } catch (_) {} return; }
+  try { parent.postMessage(datos, '*'); } catch (_) {}
+};
 
 // ------------------------------------------------------------ renderer
 const lienzo = document.getElementById('escena');
