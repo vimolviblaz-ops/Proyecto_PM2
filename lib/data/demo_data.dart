@@ -11,6 +11,28 @@ const zonas = [
 const estados = ['Disponible', 'Poco stock', 'Agotado'];
 const tipos = ['Todos', 'Garrafa GLP', 'Agua', 'Otros'];
 
+/// Centro aproximado de cada zona de Cochabamba (para el mapa y para los
+/// puntos de Comunidad que todavía no tienen coordenadas).
+const centrosZona = <String, (double, double)>{
+  'Cala Cala': (-17.3700, -66.1610),
+  'Queru Queru': (-17.3730, -66.1440),
+  'Sacaba': (-17.4030, -66.0400),
+  'Centro': (-17.3935, -66.1570),
+  'Quillacollo': (-17.3925, -66.2780),
+};
+
+/// Detalles que se pueden marcar en el paso 2 del reporte.
+const detallesReporte = [
+  'Hay fila',
+  'Llegó camión',
+  'Precio subió',
+  'Precio normal',
+  'Solo efectivo',
+  'Entrega a domicilio',
+  'Cambió horario',
+  'Atención rápida',
+];
+
 List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
   final datos = [
     [
@@ -22,6 +44,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '08:00 – 18:00',
       'Av. América, esq. Pando',
       '70000001',
+      -17.3712,
+      -66.1612,
     ],
     [
       'Agua Andina',
@@ -32,6 +56,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '07:30 – 19:00',
       'Av. Melchor Pérez, N.º 320',
       '70000002',
+      -17.3748,
+      -66.1452,
     ],
     [
       'Gas Express Sacaba',
@@ -42,6 +68,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '08:00 – 17:00',
       'Av. Villazón, km 8',
       '70000003',
+      -17.4029,
+      -66.0408,
     ],
     [
       'Almacén La Vecina',
@@ -52,6 +80,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '07:00 – 20:00',
       'Calle Jordán, N.º 210',
       '70000004',
+      -17.3929,
+      -66.1569,
     ],
     [
       'Punto GLP Central',
@@ -62,6 +92,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '08:00 – 18:30',
       'Av. Aroma, esq. San Martín',
       '70000005',
+      -17.3958,
+      -66.1528,
     ],
     [
       'Agua de mi Barrio',
@@ -72,6 +104,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '08:00 – 18:00',
       'Calle Los Álamos, N.º 45',
       '70000006',
+      -17.3681,
+      -66.1651,
     ],
     [
       'Abastos del Valle',
@@ -82,6 +116,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '06:00 – 17:00',
       'Av. Blanco Galindo, km 12',
       '70000007',
+      -17.3926,
+      -66.2779,
     ],
     [
       'Distribuidora Las Lomas',
@@ -92,6 +128,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       '09:00 – 18:00',
       'Calle Las Lomas, N.º 105',
       '70000008',
+      -17.3694,
+      -66.1418,
     ],
   ];
   return datos.indexed.map((entry) {
@@ -106,6 +144,8 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
       horario: d[5] as String,
       direccion: d[6] as String,
       telefono: d[7] as String,
+      latitud: d[8] as double,
+      longitud: d[9] as double,
       ultimaActualizacion: (ahora ?? DateTime.now())
           .subtract(Duration(minutes: 12 + i * 9))
           .toIso8601String(),

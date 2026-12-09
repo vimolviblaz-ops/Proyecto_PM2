@@ -5,7 +5,7 @@ import 'package:path/path.dart' as path;
 
 import 'abasto_repository.dart';
 
-AbastoRepository crearRepositorioLocal() {
+SqliteAbastoRepository crearRepositorioLocal() {
   if (Platform.isWindows || Platform.isLinux) {
     sqfliteFfiInit();
     final base = Platform.isWindows

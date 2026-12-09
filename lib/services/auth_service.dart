@@ -1,0 +1,227 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+
+import '../data/demo_data.dart';
+import '../database/abasto_repository.dart';
+import '../database/http_abasto_repository.dart';
+import '../models/usuario.dart';
+
+class AuthException implements Exception {
+  const AuthException(this.message, {this.campo});
+  final String message;
+
+  /// Campo del formulario que provocó el error (`email`, `password`...).
+  final String? campo;
+  @override
+  String toString() => message;
+}
+
+final _emailValido = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
+
+/// Valida nombre, correo y contraseña igual en cuentas locales y Comunidad.
+void validarRegistro({
+  required String nombre,
+  required String email,
+  required String password,
+  int minPassword = 8,
+}) {
+  if (nombre.trim().length < 2) {
+    throw const AuthException('Escribe tu nombre.', campo: 'nombre');
+  }
+  validarEmail(email);
+  if (password.length < minPassword) {
+    throw AuthException(
+      'La contraseña debe tener al menos $minPassword caracteres.',
+      campo: 'password',
+    );
+  }
+}
+
+void validarEmail(String email) {
+  if (!_emailValido.hasMatch(email.trim())) {
+    throw const AuthException('Ingresa un correo válido.', campo: 'email');
+  }
+}
+
+/// Fuerza de contraseña de 0 a 1 para la barra del registro.
+double fuerzaPassword(String p) {
+  if (p.isEmpty) return 0;
+  var puntos = 0.0;
+  if (p.length >= 8) puntos += .3;
+  if (p.length >= 12) puntos += .2;
+  if (RegExp(r'[A-Z]').hasMatch(p) && RegExp(r'[a-z]').hasMatch(p)) {
+    puntos += .2;
+  }
+  if (RegExp(r'\d').hasMatch(p)) puntos += .15;
+  if (RegExp(r'[^A-Za-z0-9]').hasMatch(p)) puntos += .15;
+  return puntos.clamp(.08, 1);
+}
+
+/// PBKDF2-HMAC-SHA256. Se implementa con `package:crypto` para que funcione
+/// igual en Android, web y escritorio sin plugins nativos.
+List<int> pbkdf2(List<int> password, List<int> salt, int iterations) {
+  final hmac = Hmac(sha256, password);
+  final bloque = Uint8List.fromList([...salt, 0, 0, 0, 1]);
+  var u = hmac.convert(bloque).bytes;
+  final resultado = List<int>.of(u);
+  for (var i = 1; i < iterations; i++) {
+    u = hmac.convert(u).bytes;
+    for (var j = 0; j < resultado.length; j++) {
+      resultado[j] ^= u[j];
+    }
+  }
+  return resultado;
+}
+
+/// Cuentas guardadas en el SQLite del dispositivo. La contraseña nunca se
+/// guarda: solo su derivación PBKDF2 con una sal aleatoria por cuenta.
+class LocalAuthService {
+  LocalAuthService(this.almacen, {this.iteraciones = 12000, Random? random})
+    : _random = random ?? Random.secure();
+  final AlmacenLocal almacen;
+  final int iteraciones;
+  final Random _random;
+  static const _claveSesion = 'sesion_usuario';
+
+  String _hash(String password, String sal) => base64Encode(
+    pbkdf2(utf8.encode(password), base64Decode(sal), iteraciones),
+  );
+
+  Usuario _desdeFila(Map<String, Object?> f) => Usuario(
+    id: f['id'] as int,
+    nombre: f['nombre'] as String,
+    email: f['email'] as String,
+    zona: f['zona'] as String,
+  );
+
+  Future<Usuario?> sesionActual() async {
+    final id = int.tryParse(await almacen.leerAjuste(_claveSesion) ?? '');
+    if (id == null) return null;
+    final fila = await almacen.usuarioPorId(id);
+    return fila == null ? null : _desdeFila(fila);
+  }
+
+  Future<Usuario> registrar({
+    required String nombre,
+    required String email,
+    required String password,
+    required String zona,
+  }) async {
+    validarRegistro(nombre: nombre, email: email, password: password);
+    if (!zonas.skip(1).contains(zona)) {
+      throw const AuthException('Elige tu zona principal.', campo: 'zona');
+    }
+    final correo = email.trim().toLowerCase();
+    final sal = base64Encode(List.generate(16, (_) => _random.nextInt(256)));
+    final id = await almacen.crearUsuario({
+      'nombre': nombre.trim(),
+      'email': correo,
+      'hash': _hash(password, sal),
+      'sal': sal,
+      'zona': zona,
+      'creado': DateTime.now().toIso8601String(),
+    });
+    if (id == null) {
+      throw const AuthException(
+        'Ya existe una cuenta con ese correo en este dispositivo.',
+        campo: 'email',
+      );
+    }
+    await almacen.guardarAjuste(_claveSesion, '$id');
+    return Usuario(id: id, nombre: nombre.trim(), email: correo, zona: zona);
+  }
+
+  Future<Usuario> iniciarSesion(String email, String password) async {
+    validarEmail(email);
+    final fila = await almacen.buscarUsuario(email.trim().toLowerCase());
+    final esperado = fila?['hash'] as String?;
+    final calculado = _hash(password, (fila?['sal'] as String?) ?? 'AAAA');
+    if (fila == null || !_igualTiempoConstante(esperado!, calculado)) {
+      throw const AuthException(
+        'Correo o contraseña incorrectos.',
+        campo: 'password',
+      );
+    }
+    await almacen.guardarAjuste(_claveSesion, '${fila['id']}');
+    return _desdeFila(fila);
+  }
+
+  Future<void> cambiarZona(Usuario usuario, String zona) =>
+      almacen.actualizarZonaUsuario(usuario.id, zona);
+
+  Future<void> cerrarSesion() => almacen.guardarAjuste(_claveSesion, null);
+
+  static bool _igualTiempoConstante(String a, String b) {
+    if (a.length != b.length) return false;
+    var r = 0;
+    for (var i = 0; i < a.length; i++) {
+      r |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return r == 0;
+  }
+}
+
+/// Cuentas de Comunidad: la API propia (SQLite o Cloud Firestore en el
+/// servidor). La zona principal se recuerda en el dispositivo.
+class ComunidadAuthService {
+  ComunidadAuthService(this.api, this.almacen);
+  final HttpAbastoRepository api;
+  final AlmacenLocal almacen;
+
+  Future<Usuario> _usuario() async {
+    final c = api.cuenta!;
+    final zona = await almacen.leerAjuste('zona_comunidad_${c.email}');
+    return Usuario(
+      id: c.id,
+      nombre: c.nombre,
+      email: c.email,
+      zona: zona ?? 'Centro',
+      modo: 'comunidad',
+    );
+  }
+
+  Future<Usuario> iniciarSesion(String email, String password) async {
+    validarEmail(email);
+    try {
+      await api.autenticar(email: email, password: password);
+    } on ApiException catch (e) {
+      throw AuthException(e.message, campo: e.sinConexion ? null : 'password');
+    }
+    return _usuario();
+  }
+
+  Future<Usuario> registrar({
+    required String nombre,
+    required String email,
+    required String password,
+    required String zona,
+  }) async {
+    validarRegistro(
+      nombre: nombre,
+      email: email,
+      password: password,
+      minPassword: 10,
+    );
+    try {
+      await api.autenticar(email: email, password: password, nombre: nombre);
+    } on ApiException catch (e) {
+      throw AuthException(e.message, campo: e.sinConexion ? null : 'email');
+    }
+    await almacen.guardarAjuste('zona_comunidad_${api.cuenta!.email}', zona);
+    return _usuario();
+  }
+
+  Future<void> cambiarZona(Usuario u, String zona) =>
+      almacen.guardarAjuste('zona_comunidad_${u.email}', zona);
+
+  Future<void> cerrarSesion() async {
+    try {
+      await api.cerrarSesion();
+    } on ApiException {
+      // Sin conexión: la sesión del cliente se descarta igualmente.
+    }
+  }
+}
