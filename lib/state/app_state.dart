@@ -74,27 +74,172 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- roles
   bool get esAdmin => usuario?.esAdmin == true;
   bool get esInvitado => usuario?.esInvitado ?? true;
+  bool get esNegocio => usuario?.esNegocio == true;
+  bool get esComprador => usuario?.esComprador == true;
 
-  /// Reportar y guardar zonas requiere cuenta (ciudadano o administrador).
+  /// Reportar y guardar zonas requiere cuenta.
   bool get puedeParticipar => !esInvitado;
 
-  /// Registrar puntos: el administrador siempre; en Comunidad también los
-  /// ciudadanos (comerciantes y distribuidores registran su propio punto).
-  bool get puedeRegistrarPuntos => esAdmin || (esComunidad && !esInvitado);
+  /// Reseñas y quejas: compradores y administración. Un negocio no opina
+  /// sobre otros negocios, para que las calificaciones sean de clientes.
+  bool get puedeOpinar => !esInvitado && !esNegocio;
 
-  bool puedeGestionar(PuntoDistribucion p) =>
-      esComunidad ? api.puedeEditar(p) : esAdmin;
+  /// Tienda que administra la cuenta de negocio, si ya la registró.
+  PuntoDistribucion? get miTienda {
+    final u = usuario;
+    if (u == null || !u.esNegocio) return null;
+    return puntos.where((p) => p.propietarioId == u.id).firstOrNull;
+  }
+
+  bool esMiTienda(int? puntoId) => puntoId != null && miTienda?.id == puntoId;
+
+  /// Registrar puntos: el administrador siempre; un negocio, su única
+  /// tienda; en Comunidad, cualquier cuenta registra su propio punto.
+  bool get puedeRegistrarPuntos =>
+      esAdmin ||
+      (esComunidad && !esInvitado) ||
+      (esNegocio && miTienda == null);
+
+  bool puedeGestionar(PuntoDistribucion p) => esComunidad
+      ? api.puedeEditar(p)
+      : esAdmin || (esNegocio && p.propietarioId == usuario?.id);
 
   GestorPuntos get gestor => esComunidad ? api : _local as GestorPuntos;
 
   Future<PuntoDistribucion> guardarPunto(PuntoDistribucion p) async {
-    if (!puedeRegistrarPuntos || (p.id != null && !puedeGestionar(p))) {
+    final permitido = p.id == null ? puedeRegistrarPuntos : puedeGestionar(p);
+    if (!permitido) {
       throw StateError('No tienes permiso para modificar este punto.');
     }
+    final nuevo = p.id == null;
     final guardado = await gestor.guardarPunto(p);
+    if (nuevo && esNegocio && !esComunidad && guardado.id != null) {
+      await almacen.asignarPropietario(guardado.id!, usuario!.id);
+      guardado.propietarioId = usuario!.id;
+      await notificar(
+        Notificacion(
+          para: 'admin',
+          tipo: 'verificacion',
+          titulo: 'Tienda nueva por verificar: ${guardado.nombre}',
+          cuerpo:
+              '${usuario!.nombre} registró su negocio en ${guardado.zona}. Revísalo en el panel.',
+          fecha: DateTime.now(),
+          puntoId: guardado.id,
+          origenId: usuario!.id,
+        ),
+      );
+    }
     await cargar();
     return guardado;
   }
+
+  /// El negocio actualiza su tienda: estado general, stock por sección,
+  /// horario, teléfono y precio. Avisa a los vecinos si cambió el estado.
+  Future<void> actualizarMiTienda({
+    String? estado,
+    Map<String, String>? inventario,
+    String? horario,
+    String? telefono,
+    double? precio,
+  }) async {
+    final t = miTienda;
+    if (t == null) throw StateError('Todavía no registraste tu tienda.');
+    final cambiada = t.copia()
+      ..estado = estado ?? t.estado
+      ..inventario = inventario ?? t.inventario
+      ..horario = horario ?? t.horario
+      ..telefono = telefono ?? t.telefono
+      ..precio = precio ?? t.precio
+      ..ultimaActualizacion = DateTime.now().toIso8601String();
+    await guardarPunto(cambiada);
+    if (estado != null && estado != t.estado) {
+      await notificar(
+        Notificacion(
+          para: 'todos',
+          tipo: 'zona',
+          titulo: '${t.nombre}: ${etiquetaCorta(estado)}',
+          cuerpo: 'La tienda actualizó su stock en ${t.zona}.',
+          fecha: DateTime.now(),
+          puntoId: t.id,
+          origenId: usuario!.id,
+        ),
+      );
+    }
+  }
+
+  /// La administración confirma (o retira) que el negocio es real.
+  Future<void> verificarPunto(PuntoDistribucion p, bool verificado) async {
+    if (!esAdmin) throw StateError('Solo la administración verifica tiendas.');
+    await almacen.verificarPunto(p.id!, verificado);
+    for (final x in puntos.where((x) => x.id == p.id)) {
+      x.verificado = verificado;
+    }
+    notifyListeners();
+    if (p.propietarioId != null) {
+      await notificar(
+        Notificacion(
+          para: 'u:${p.propietarioId}',
+          tipo: 'verificacion',
+          titulo: verificado
+              ? '¡${p.nombre} ya está verificada!'
+              : '${p.nombre} volvió a revisión',
+          cuerpo: verificado
+              ? 'Los compradores verán el sello de tienda verificada.'
+              : 'La administración revisará otra vez los datos de tu tienda.',
+          fecha: DateTime.now(),
+          puntoId: p.id,
+        ),
+      );
+    }
+  }
+
+  /// Catálogo con estado, verificación, calificación y quejas abiertas, en
+  /// CSV (separado por `;` para que Excel en español lo abra en columnas).
+  String exportarCsv() {
+    String c(Object? v) => '"${'$v'.replaceAll('"', '""')}"';
+    final filas = <String>[
+      [
+        'id',
+        'nombre',
+        'zona',
+        'insumo',
+        'estado',
+        'precio_bs',
+        'horario',
+        'telefono',
+        'verificado',
+        'con_dueno',
+        'calificacion',
+        'resenas',
+        'quejas_abiertas',
+        'reportes',
+        'actualizado',
+      ].join(';'),
+      for (final p in puntos)
+        [
+          p.id,
+          c(p.nombre),
+          c(p.zona),
+          c(p.tipoInsumo),
+          c(p.estado),
+          p.precio.toStringAsFixed(2),
+          c(p.horario),
+          c(p.telefono),
+          p.verificado ? 'si' : 'no',
+          p.propietarioId == null ? 'no' : 'si',
+          promedioDe(p.id!)?.toStringAsFixed(1) ?? '',
+          resenasDe(p.id!).length,
+          quejasDe(p.id!).where((q) => !q.respondida).length,
+          reportesDe(p.id!).length,
+          c(p.ultimaActualizacion),
+        ].join(';'),
+    ];
+    return '\uFEFF${filas.join('\r\n')}\r\n';
+  }
+
+  /// Tiendas con dueño o puntos nuevos que esperan verificación.
+  List<PuntoDistribucion> get porVerificar =>
+      puntos.where((p) => !p.verificado).toList();
 
   Future<void> eliminarPunto(PuntoDistribucion p) async {
     if (!puedeGestionar(p)) {
@@ -119,7 +264,7 @@ class AppState extends ChangeNotifier {
     try {
       modoOscuro = await almacen.leerAjuste('tema') == 'oscuro';
       sonido = await almacen.leerAjuste('sonido') != 'no';
-      await localAuth.asegurarAdministrador();
+      await localAuth.asegurarCuentasDemo();
       usuario = await localAuth.sesionActual();
       if (usuario == null && await almacen.leerAjuste('invitado') == '1') {
         usuario = Usuario.invitado.copyWith(
@@ -159,7 +304,9 @@ class AppState extends ChangeNotifier {
           tipo: 'bienvenida',
           titulo: '¡Bienvenida a AbastoZona, ${u.primerNombre}!',
           cuerpo: u.esAdmin
-              ? 'Tienes el rol de administrador: el panel está en Perfil.'
+              ? 'Tienes el rol de administrador: tu panel tiene estadísticas, verificación de tiendas y moderación.'
+              : u.esNegocio
+              ? 'Desde «Mi tienda» actualizas tu stock y respondes a tus clientes.'
               : 'Guarda tus zonas y te avisaremos aquí cuando algo cambie.',
           fecha: DateTime.now(),
         ),
@@ -361,8 +508,14 @@ class AppState extends ChangeNotifier {
     if (_esParaMi(guardada)) _avisos.add(guardada);
   }
 
-  List<Resena> resenasDe(int puntoId) =>
-      resenas.where((r) => r.puntoId == puntoId).toList();
+  /// Reseñas visibles de un punto. La administración ve también las
+  /// ocultas, para poder volver a mostrarlas.
+  List<Resena> resenasDe(int puntoId, {bool conOcultas = false}) => resenas
+      .where((r) => r.puntoId == puntoId && (conOcultas || !r.oculta))
+      .toList();
+
+  List<Queja> quejasDe(int puntoId) =>
+      quejas.where((q) => q.puntoId == puntoId).toList();
 
   double? promedioDe(int puntoId) {
     final lista = resenasDe(puntoId);
@@ -375,6 +528,9 @@ class AppState extends ChangeNotifier {
     int estrellas,
     String comentario,
   ) async {
+    if (esNegocio) {
+      throw StateError('Las cuentas de negocio no califican otras tiendas.');
+    }
     if (!puedeParticipar) throw StateError('Crea una cuenta para opinar.');
     final r = Resena(
       puntoId: punto.id!,
@@ -400,6 +556,76 @@ class AppState extends ChangeNotifier {
         origenId: usuario!.id,
       ),
     );
+    await _avisarDueno(
+      punto,
+      'Nueva reseña de $estrellas ★',
+      comentario.trim().isEmpty
+          ? '${r.autor} calificó tu tienda.'
+          : '${r.autor}: «${comentario.trim()}»',
+    );
+  }
+
+  Future<void> _avisarDueno(
+    PuntoDistribucion punto,
+    String titulo,
+    String cuerpo,
+  ) async {
+    final dueno = puntos
+        .where((p) => p.id == punto.id)
+        .firstOrNull
+        ?.propietarioId;
+    if (dueno == null || dueno == usuario?.id) return;
+    await notificar(
+      Notificacion(
+        para: 'u:$dueno',
+        tipo: 'cliente',
+        titulo: titulo,
+        cuerpo: cuerpo,
+        fecha: DateTime.now(),
+        puntoId: punto.id,
+        origenId: usuario?.id ?? 0,
+      ),
+    );
+  }
+
+  /// Respuesta pública del negocio (o de la administración) a una reseña.
+  Future<void> responderResena(Resena r, String respuesta) async {
+    if (!esAdmin && !esMiTienda(r.puntoId)) {
+      throw StateError('Solo el negocio dueño puede responder.');
+    }
+    if (respuesta.trim().length < 2) {
+      throw ArgumentError('Escribe una respuesta.');
+    }
+    await almacen.responderResena(r.id!, respuesta);
+    _reemplazarResena(r, {'respuesta': respuesta.trim()});
+    if (r.autorId != 0) {
+      final punto = puntos.where((p) => p.id == r.puntoId).firstOrNull;
+      await notificar(
+        Notificacion(
+          para: 'u:${r.autorId}',
+          tipo: 'respuesta',
+          titulo: '${punto?.nombre ?? 'La tienda'} respondió tu reseña',
+          cuerpo: respuesta.trim(),
+          fecha: DateTime.now(),
+          puntoId: r.puntoId,
+        ),
+      );
+    }
+  }
+
+  /// Moderación: oculta una reseña ofensiva o falsa (o la vuelve a mostrar).
+  Future<void> ocultarResena(Resena r, bool oculta) async {
+    if (!esAdmin) throw StateError('Solo la administración modera reseñas.');
+    await almacen.ocultarResena(r.id!, oculta);
+    _reemplazarResena(r, {'oculta': oculta ? 1 : 0});
+  }
+
+  void _reemplazarResena(Resena r, Map<String, Object?> cambios) {
+    final i = resenas.indexWhere((x) => x.id == r.id);
+    if (i >= 0) {
+      resenas[i] = Resena.fromMap({...resenas[i].toMap(), ...cambios});
+    }
+    notifyListeners();
   }
 
   Future<Queja> quejar(
@@ -407,6 +633,9 @@ class AppState extends ChangeNotifier {
     String motivo,
     String detalle,
   ) async {
+    if (esNegocio) {
+      throw StateError('Las cuentas de negocio no presentan quejas.');
+    }
     if (!puedeParticipar) throw StateError('Crea una cuenta para quejarte.');
     if (detalle.trim().length < 10) {
       throw ArgumentError('Cuenta qué pasó en al menos 10 caracteres.');
@@ -445,11 +674,14 @@ class AppState extends ChangeNotifier {
         puntoId: punto.id,
       ),
     );
+    await _avisarDueno(punto, 'Queja sobre tu tienda: $motivo', q.detalle);
     return guardada;
   }
 
   Future<void> responderQueja(Queja q, String respuesta) async {
-    if (!esAdmin) throw StateError('Solo un administrador puede responder.');
+    if (!esAdmin && !esMiTienda(q.puntoId)) {
+      throw StateError('Solo la administración o el negocio pueden responder.');
+    }
     if (respuesta.trim().length < 5) {
       throw ArgumentError('Escribe una respuesta.');
     }

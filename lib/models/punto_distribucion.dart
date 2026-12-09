@@ -6,6 +6,9 @@
 class PuntoDistribucion {
   int? id;
   int? propietarioId;
+
+  /// true cuando la administración comprobó que el negocio es real.
+  bool verificado;
   String nombre;
   String zona;
   String tipoInsumo; // Garrafa GLP, Agua, Otros
@@ -25,6 +28,7 @@ class PuntoDistribucion {
   PuntoDistribucion({
     this.id,
     this.propietarioId,
+    this.verificado = false,
     required this.nombre,
     required this.zona,
     required this.tipoInsumo,
@@ -92,6 +96,7 @@ class PuntoDistribucion {
     return PuntoDistribucion(
       id: map['id'] as int?,
       propietarioId: map['propietarioId'] as int?,
+      verificado: map['verificado'] == 1 || map['verificado'] == true,
       nombre: map['nombre'] as String,
       zona: map['zona'] as String,
       tipoInsumo: map['tipoInsumo'] as String,
@@ -107,8 +112,11 @@ class PuntoDistribucion {
     );
   }
 
-  PuntoDistribucion copia() =>
-      PuntoDistribucion.fromMap(toMap())..propietarioId = propietarioId;
+  /// Copia independiente. Dueño y verificación no viajan en [toMap]: los
+  /// cambian solo la administración y el registro de la tienda.
+  PuntoDistribucion copia() => PuntoDistribucion.fromMap(toMap())
+    ..propietarioId = propietarioId
+    ..verificado = verificado;
 
   DateTime? get fechaActualizacion => DateTime.tryParse(ultimaActualizacion);
 

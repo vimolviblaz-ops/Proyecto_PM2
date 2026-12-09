@@ -233,6 +233,9 @@ List<PuntoDistribucion> crearDatosDemo({DateTime? ahora}) {
     final (i, d) = entry;
     return PuntoDistribucion(
       id: i + 1,
+      // Los primeros diez ya fueron verificados por la administración; el
+      // resto espera revisión, para que el panel muestre el flujo completo.
+      verificado: i < 10,
       nombre: d[0] as String,
       zona: d[1] as String,
       tipoInsumo: d[2] as String,
@@ -335,6 +338,14 @@ List<Queja> crearQuejasDemo({DateTime? ahora}) {
       detalle: 'Fui a las 17:30 y ya estaba cerrado.',
       fecha: base.subtract(const Duration(days: 2)),
       respuesta: 'Hablamos con el distribuidor: ajustó su horario a 07:30 – 18:30. Gracias por avisar.',
+    ),
+    Queja(
+      puntoId: 4,
+      nombrePunto: 'Almacén La Vecina',
+      autor: 'Rodrigo P.',
+      motivo: 'Peso o medida incompleta',
+      detalle: 'El kilo de arroz pesó 900 gramos en mi balanza.',
+      fecha: base.subtract(const Duration(hours: 9)),
     ),
   ];
 }

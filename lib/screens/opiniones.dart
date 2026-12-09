@@ -108,42 +108,85 @@ class OpinionesSeccion extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(r.comentario, style: t.body(14)),
                   ],
+                  if (r.respondida) RespuestaTienda(r.respuesta),
                 ],
               ),
             ),
           ),
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            AppButton(
-              label: 'Escribir reseña',
-              icon: Icons.rate_review_outlined,
-              secondary: true,
-              expand: false,
-              onPressed: () async {
-                if (await exigirCuenta(context, 'dejar una reseña') &&
-                    context.mounted) {
-                  await mostrarFormResena(context, punto);
-                }
-              },
-            ),
-            AppButton(
-              label: 'Hacer una queja',
-              icon: Icons.report_gmailerrorred_outlined,
-              secondary: true,
-              expand: false,
-              onPressed: () async {
-                if (await exigirCuenta(context, 'presentar una queja') &&
-                    context.mounted) {
-                  await mostrarFormQueja(context, punto);
-                }
-              },
-            ),
-          ],
-        ),
+        if (state.esMiTienda(punto.id))
+          Text(
+            'Es tu tienda: responde a tus clientes desde la pestaña «Clientes».',
+            style: t.secondary(14),
+          )
+        else if (state.esNegocio)
+          Text(
+            'Las cuentas de negocio no califican otras tiendas: así las estrellas son solo de compradores.',
+            style: t.secondary(14),
+          )
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              AppButton(
+                label: 'Escribir reseña',
+                icon: Icons.rate_review_outlined,
+                secondary: true,
+                expand: false,
+                onPressed: () async {
+                  if (await exigirCuenta(context, 'dejar una reseña') &&
+                      context.mounted) {
+                    await mostrarFormResena(context, punto);
+                  }
+                },
+              ),
+              AppButton(
+                label: 'Hacer una queja',
+                icon: Icons.report_gmailerrorred_outlined,
+                secondary: true,
+                expand: false,
+                onPressed: () async {
+                  if (await exigirCuenta(context, 'presentar una queja') &&
+                      context.mounted) {
+                    await mostrarFormQueja(context, punto);
+                  }
+                },
+              ),
+            ],
+          ),
       ],
+    );
+  }
+}
+
+/// Respuesta pública del negocio debajo de una reseña.
+class RespuestaTienda extends StatelessWidget {
+  const RespuestaTienda(this.texto, {super.key});
+  final String texto;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = context.type;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: p.accent.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border(left: BorderSide(color: p.accent, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t.caps('Respuesta de la tienda'),
+            style: t.label(color: p.accent),
+          ),
+          const SizedBox(height: 2),
+          Text(texto, style: t.body(14)),
+        ],
+      ),
     );
   }
 }
@@ -416,17 +459,22 @@ class _FormQuejaState extends State<_FormQueja> {
   }
 }
 
-/// Lista de quejas para el panel del administrador, con respuesta.
+/// Lista de quejas con respuesta: todas para el administrador, o solo las
+/// de una tienda ([puntoId]) para su negocio.
 class QuejasAdmin extends StatelessWidget {
-  const QuejasAdmin({super.key});
+  const QuejasAdmin({super.key, this.puntoId});
+  final int? puntoId;
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final t = context.type;
     final p = context.palette;
-    final lista = state.quejas;
+    final lista = puntoId == null ? state.quejas : state.quejasDe(puntoId!);
     if (lista.isEmpty) {
-      return Text('No hay quejas.', style: t.secondary(14));
+      return Text(
+        puntoId == null ? 'No hay quejas.' : 'Ningún cliente se quejó. ¡Bien!',
+        style: t.secondary(14),
+      );
     }
     final abiertas = lista.where((q) => !q.respondida).length;
     return Column(
@@ -480,7 +528,15 @@ class QuejasAdmin extends StatelessWidget {
                       icon: Icons.reply_rounded,
                       secondary: true,
                       expand: false,
-                      onPressed: () => _hoja(context, _FormRespuesta(queja: q)),
+                      onPressed: () => _hoja(
+                        context,
+                        _FormRespuesta(
+                          titulo: 'Responder queja N.º ${q.id}',
+                          detalle: q.detalle,
+                          para: q.autor,
+                          enviar: (texto) => state.responderQueja(q, texto),
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -493,8 +549,14 @@ class QuejasAdmin extends StatelessWidget {
 }
 
 class _FormRespuesta extends StatefulWidget {
-  const _FormRespuesta({required this.queja});
-  final Queja queja;
+  const _FormRespuesta({
+    required this.titulo,
+    required this.detalle,
+    required this.para,
+    required this.enviar,
+  });
+  final String titulo, detalle, para;
+  final Future<void> Function(String) enviar;
   @override
   State<_FormRespuesta> createState() => _FormRespuestaState();
 }
@@ -518,10 +580,9 @@ class _FormRespuestaState extends State<_FormRespuesta> {
       return;
     }
     setState(() => _busy = true);
-    final state = AppScope.read(context);
     final nav = Navigator.of(context);
     try {
-      await state.responderQueja(widget.queja, _texto.text);
+      await widget.enviar(_texto.text);
       nav.pop();
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -537,9 +598,9 @@ class _FormRespuestaState extends State<_FormRespuesta> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Responder queja N.º ${widget.queja.id}', style: t.display(24)),
+        Text(widget.titulo, style: t.display(24)),
         const SizedBox(height: 6),
-        Text(widget.queja.detalle, style: t.secondary(14)),
+        Text(widget.detalle, style: t.secondary(14)),
         const SizedBox(height: 16),
         TextField(
           controller: _texto,
@@ -547,7 +608,7 @@ class _FormRespuestaState extends State<_FormRespuesta> {
           maxLength: 500,
           maxLines: 4,
           decoration: InputDecoration(
-            labelText: 'Respuesta para ${widget.queja.autor}',
+            labelText: 'Respuesta para ${widget.para}',
             errorText: _error,
           ),
         ),
@@ -558,6 +619,133 @@ class _FormRespuestaState extends State<_FormRespuesta> {
           busy: _busy,
           onPressed: _enviar,
         ),
+      ],
+    );
+  }
+}
+
+/// Reseñas para responder (negocio, solo su tienda) o moderar
+/// (administración, todas, con opción de ocultar las ofensivas o falsas).
+class ResenasGestion extends StatelessWidget {
+  const ResenasGestion({super.key, this.puntoId});
+  final int? puntoId;
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = context.type;
+    final p = context.palette;
+    final moderar = state.esAdmin;
+    final lista = puntoId == null
+        ? state.resenas
+        : state.resenasDe(puntoId!, conOcultas: moderar);
+    if (lista.isEmpty) {
+      return Text('Todavía no hay reseñas.', style: t.secondary(14));
+    }
+    final nombres = {for (final x in state.puntos) x.id: x.nombre};
+    final sinResponder = lista.where((r) => !r.respondida && !r.oculta).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          t.caps(
+            moderar
+                ? '${lista.where((r) => r.oculta).length} ocultas · ${lista.length} en total'
+                : '$sinResponder sin responder · ${lista.length} en total',
+          ),
+          style: t.label(color: p.accent),
+        ),
+        const SizedBox(height: 8),
+        for (final r in lista)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Opacity(
+              opacity: r.oculta ? .55 : 1,
+              child: SurfaceCard(
+                borderColor: !r.respondida && !r.oculta && !moderar
+                    ? p.accent
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Estrellas(r.estrellas.toDouble(), size: 16),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${r.autor} · ${haceCuanto(r.fecha)}',
+                            style: t.mono(11.5),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (r.oculta)
+                          Text(
+                            t.caps('oculta'),
+                            style: t.label(color: p.accentStrong),
+                          ),
+                      ],
+                    ),
+                    if (puntoId == null)
+                      Text(
+                        nombres[r.puntoId] ?? 'Punto ${r.puntoId}',
+                        style: t.body(14, 650),
+                      ),
+                    if (r.comentario.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(r.comentario, style: t.body(14)),
+                    ],
+                    if (r.respondida) RespuestaTienda(r.respuesta),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (!r.respondida &&
+                            !r.oculta &&
+                            (moderar || state.esMiTienda(r.puntoId)))
+                          AppButton(
+                            label: 'Responder',
+                            icon: Icons.reply_rounded,
+                            secondary: true,
+                            expand: false,
+                            onPressed: () => _hoja(
+                              context,
+                              _FormRespuesta(
+                                titulo: 'Responder a ${r.autor}',
+                                detalle: r.comentario.isEmpty
+                                    ? '${r.estrellas} estrellas, sin comentario.'
+                                    : '«${r.comentario}»',
+                                para: r.autor,
+                                enviar: (texto) =>
+                                    state.responderResena(r, texto),
+                              ),
+                            ),
+                          ),
+                        if (moderar)
+                          AppButton(
+                            label: r.oculta ? 'Volver a mostrar' : 'Ocultar',
+                            icon: r.oculta
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            secondary: true,
+                            expand: false,
+                            onPressed: () async {
+                              await state.ocultarResena(r, !r.oculta);
+                              if (context.mounted) {
+                                mostrarMensaje(
+                                  context,
+                                  r.oculta ? 'Reseña visible otra vez' : 'Reseña oculta: ya no cuenta en el promedio',
+                                );
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

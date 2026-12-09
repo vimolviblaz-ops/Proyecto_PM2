@@ -144,19 +144,19 @@ class InicioScreen extends StatelessWidget {
                   'Ver puntos',
                   'Lista con filtros por zona, insumo y estado',
                   Icons.list_alt_outlined,
-                  () => shell?.irA(1),
+                  () => shell?.irA('Puntos'),
                 ),
                 (
                   'Ver en el mapa',
                   'Puntos de Cochabamba con su estado',
                   Icons.map_outlined,
-                  () => shell?.irA(2),
+                  () => shell?.irA('Mapa'),
                 ),
                 (
                   'Mis zonas',
                   'Guardadas para consultar sin señal',
                   Icons.favorite_border_rounded,
-                  () => shell?.irA(3),
+                  () => shell?.irA('Mis zonas'),
                 ),
               ];
               return Wrap(

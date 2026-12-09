@@ -121,7 +121,7 @@ void main() {
     expect(find.text('GUARDADA'), findsOneWidget);
     expect(find.text('Queru Queru'), findsWidgets);
     await irATab(tester, 'PERFIL');
-    expect(find.text('ROL · CIUDADANO'), findsOneWidget);
+    expect(find.text('ROL · COMPRADOR'), findsOneWidget);
     expect(find.text('Panel de administración'), findsNothing);
   });
 

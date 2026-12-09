@@ -46,6 +46,24 @@ void main() {
     }
   }
 
+  Future<void> entrar(WidgetTester tester, String email, String clave) async {
+    final campos = find.byType(TextField);
+    await tester.enterText(campos.at(0), email);
+    await tester.enterText(campos.at(1), clave);
+    await tocar(tester, find.text('Entrar').last, 25);
+    await avanzar(tester, 20);
+  }
+
+  Future<void> salir(WidgetTester tester) async {
+    await tab(tester, 'PERFIL');
+    await tester.scrollUntilVisible(
+      texto('Cerrar sesión'),
+      300,
+      scrollable: vertical,
+    );
+    await tocar(tester, texto('Cerrar sesión'), 20);
+  }
+
   for (final (nombre, size, escala) in [
     ('320 px texto 130 %', const Size(320, 640), 1.3),
     ('412 px', const Size(412, 880), 1.0),
@@ -62,19 +80,16 @@ void main() {
           await tocar(tester, find.text('Regístrate'), 12);
           limpio(tester, 'registro');
           await volver(tester);
-          final campos = find.byType(TextField);
-          await tester.enterText(campos.at(0), LocalAuthService.adminDemoEmail);
-          await tester.enterText(
-            campos.at(1),
+          await entrar(
+            tester,
+            LocalAuthService.adminDemoEmail,
             LocalAuthService.adminDemoPassword,
           );
-          await tocar(tester, find.text('Entrar').last, 25);
-          await avanzar(tester, 20);
           limpio(tester, 'inicio');
 
           await tocar(tester, find.byTooltip('Avisos').first, 10);
           limpio(tester, 'avisos');
-          await tester.tapAt(const Offset(10, 300));
+          await tester.tapAt(Offset(size.width > 900 ? 300 : 10, 300));
           await avanzar(tester, 10);
 
           await tab(tester, 'PUNTOS');
@@ -95,20 +110,37 @@ void main() {
 
           await tab(tester, 'MAPA');
           limpio(tester, 'mapa');
-          await tab(tester, 'MIS ZONAS');
-          limpio(tester, 'zonas');
-          await tab(tester, 'PERFIL');
-          limpio(tester, 'perfil');
+          await tab(tester, 'PANEL');
+          limpio(tester, 'panel admin');
+          await tester.scrollUntilVisible(
+            texto('Exportar catálogo (CSV)'),
+            300,
+            scrollable: vertical,
+          );
+          limpio(tester, 'panel admin abajo');
+          await tocar(tester, texto('Verificar'), 15);
+          limpio(tester, 'verificar tienda');
 
-          await tocar(tester, texto('Panel de administración'), 15);
-          expect(find.byType(AdminScreen), findsOneWidget);
-          for (final s in ['Reportes', 'Quejas', 'Usuarios', 'Puntos']) {
+          await tab(tester, 'GESTIÓN');
+          limpio(tester, 'gestión');
+          for (final s in [
+            'Reportes',
+            'Quejas',
+            'Reseñas',
+            'Usuarios',
+            'Puntos',
+          ]) {
             await tocar(tester, find.text(s).last, 10);
             limpio(tester, 'admin $s');
           }
           await tocar(tester, find.text('Registrar punto nuevo'), 15);
           limpio(tester, 'formulario punto');
           await volver(tester);
+
+          await tab(tester, 'PERFIL');
+          limpio(tester, 'perfil');
+          await tocar(tester, texto('Panel de administración'), 15);
+          expect(find.byType(AdminScreen), findsOneWidget);
           await volver(tester);
 
           await tester.scrollUntilVisible(
@@ -123,7 +155,61 @@ void main() {
             limpio(tester, 'tutorial paso');
           }
           await tocar(tester, find.text('Empezar'), 10);
-          limpio(tester, 'fin');
+          limpio(tester, 'fin admin');
+
+          // Negocio: su tienda, su stock y sus clientes.
+          await salir(tester);
+          await entrar(
+            tester,
+            LocalAuthService.negocioDemoEmail,
+            LocalAuthService.negocioDemoPassword,
+          );
+          limpio(tester, 'mi tienda');
+          expect(texto('Mi tienda'), findsWidgets);
+          await tester.scrollUntilVisible(
+            texto('Horario y contacto'),
+            200,
+            scrollable: vertical,
+          );
+          await tester.drag(vertical, const Offset(0, -150));
+          // Deja que se cierre el aviso de bienvenida (5 s).
+          await avanzar(tester, 60);
+          await tocar(tester, texto('No vendo').last, 6);
+          expect(texto('Guardar stock'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            texto('Guardar stock'),
+            300,
+            scrollable: vertical,
+          );
+          await tocar(tester, texto('Guardar stock'), 15);
+          limpio(tester, 'guardar stock');
+          await tab(tester, 'CLIENTES');
+          limpio(tester, 'clientes reseñas');
+          await tocar(tester, texto('Responder'), 12);
+          limpio(tester, 'responder reseña');
+          await tester.enterText(
+            find.byType(TextField).last,
+            'Gracias por su visita, vecina.',
+          );
+          await tocar(tester, texto('Enviar respuesta'), 15);
+          limpio(tester, 'reseña respondida');
+          await tocar(tester, find.text('Quejas').last, 10);
+          limpio(tester, 'clientes quejas');
+          await tab(tester, 'PERFIL');
+          limpio(tester, 'perfil negocio');
+
+          // Comprador: inicio, zonas y perfil de siempre.
+          await salir(tester);
+          await entrar(
+            tester,
+            LocalAuthService.compradorDemoEmail,
+            LocalAuthService.compradorDemoPassword,
+          );
+          limpio(tester, 'inicio comprador');
+          await tab(tester, 'MIS ZONAS');
+          limpio(tester, 'zonas');
+          await tab(tester, 'PERFIL');
+          limpio(tester, 'perfil comprador');
           expect(find.byType(PointCard), findsNothing);
         },
       );

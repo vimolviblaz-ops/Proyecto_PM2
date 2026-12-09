@@ -8,11 +8,22 @@ class Resena {
     required this.estrellas,
     this.comentario = '',
     required this.fecha,
+    this.respuesta = '',
+    this.oculta = false,
   });
   final int? id;
   final int puntoId, autorId, estrellas;
   final String autor, comentario;
   final DateTime fecha;
+
+  /// Respuesta pública del negocio a la reseña.
+  final String respuesta;
+
+  /// Ocultada por la administración (ofensiva o falsa): no cuenta en el
+  /// promedio ni se muestra a los compradores.
+  final bool oculta;
+
+  bool get respondida => respuesta.isNotEmpty;
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -22,6 +33,8 @@ class Resena {
     'estrellas': estrellas,
     'comentario': comentario,
     'fecha': fecha.toIso8601String(),
+    'respuesta': respuesta,
+    'oculta': oculta ? 1 : 0,
   };
 
   factory Resena.fromMap(Map<String, Object?> m) => Resena(
@@ -32,6 +45,8 @@ class Resena {
     estrellas: m['estrellas'] as int,
     comentario: (m['comentario'] as String?) ?? '',
     fecha: DateTime.parse(m['fecha'] as String),
+    respuesta: (m['respuesta'] as String?) ?? '',
+    oculta: m['oculta'] == 1 || m['oculta'] == true,
   );
 }
 
