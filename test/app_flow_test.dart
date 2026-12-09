@@ -255,6 +255,7 @@ void main() {
       await irATab(tester, 'PERFIL');
       await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
       await tocar(tester, find.text('Cerrar sesión'), 15);
+      await tocar(tester, find.text('Salir'), 15);
       await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
       await avanzar(tester, 10);
       expect(find.byType(TutorialScreen), findsNothing);
@@ -327,6 +328,7 @@ void main() {
       await irATab(tester, 'PERFIL');
       await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
       await tocar(tester, find.text('Cerrar sesión'), 15);
+      await tocar(tester, find.text('Salir'), 15);
       await entrarLocal(
         tester,
         LocalAuthService.adminDemoEmail,
