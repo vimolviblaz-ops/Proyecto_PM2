@@ -477,7 +477,7 @@ class _TarjetaUsuario extends StatelessWidget {
             children: [
               _Etiqueta(
                 icono: Icons.verified_user_outlined,
-                texto: Rol.etiqueta(u.rolEfectivo),
+                texto: 'Rol · ${Rol.etiqueta(u.rolEfectivo)}',
                 fuerte: true,
               ),
               _Etiqueta(
