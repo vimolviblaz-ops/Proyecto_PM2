@@ -28,7 +28,7 @@ LatLng ubicacionDe(PuntoDistribucion p) {
 Widget capaTeselas(BuildContext context) {
   final layer = TileLayer(
     urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    userAgentPackageName: 'com.univalle.abasto_zona',
+    userAgentPackageName: 'bo.edu.univalle.abastozona',
     maxZoom: 19,
   );
   if (!context.palette.dark) return layer;

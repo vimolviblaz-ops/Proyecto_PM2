@@ -97,7 +97,9 @@ class _TypewriterTextState extends State<TypewriterText> {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(widget.text.substring(0, _n), style: widget.style),
+        Flexible(
+          child: Text(widget.text.substring(0, _n), style: widget.style),
+        ),
         BlinkingCursor(style: widget.cursorStyle ?? widget.style),
       ],
     ),

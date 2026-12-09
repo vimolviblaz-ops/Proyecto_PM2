@@ -72,11 +72,15 @@ class StatusPill extends StatelessWidget {
               ),
             ),
             SizedBox(width: large ? 8 : 6),
-            Text(
-              t.caps(fresh ? etiquetaEstado(estado) : 'sin datos recientes'),
-              style: t.label(
-                color: p.dark ? color : Color.lerp(color, p.textPrimary, .35),
-                size: large ? (p.dark ? 13 : 11.5) : null,
+            Flexible(
+              child: Text(
+                t.caps(fresh ? etiquetaEstado(estado) : 'sin datos recientes'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.label(
+                  color: p.dark ? color : Color.lerp(color, p.textPrimary, .35),
+                  size: large ? (p.dark ? 13 : 11.5) : null,
+                ),
               ),
             ),
           ],
