@@ -290,7 +290,7 @@ class _ZonaCard extends StatelessWidget {
     return SurfaceCard(
       onTap: () {
         state.filtrar(zona: zona);
-        HomeShell.of(context)?.irA(1);
+        HomeShell.of(context)?.irA('Puntos');
       },
       padding: const EdgeInsets.all(Space.l),
       child: Column(
@@ -400,7 +400,7 @@ class _Vacio extends StatelessWidget {
           AppButton(
             label: 'Explorar puntos',
             expand: false,
-            onPressed: () => HomeShell.of(context)?.irA(1),
+            onPressed: () => HomeShell.of(context)?.irA('Puntos'),
           ),
         ],
       ),

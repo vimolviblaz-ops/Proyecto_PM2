@@ -2,7 +2,7 @@
 // Responsable: Alaitz Keyra Felipez Ledezma (modelo de datos, SQLite y zonas
 // favoritas sin conexión).
 //
-// Esquema SQLite (versión 5):
+// Esquema SQLite (versión 6):
 //   puntos          catálogo local con coordenadas
 //   favoritas       zonas guardadas para consultar sin conexión
 //   reportes        historial de reportes (estado, detalles y comentario)
@@ -13,6 +13,10 @@
 //   resenas         estrellas y comentario de los vecinos por punto
 //   quejas          quejas formales y la respuesta del administrador
 //   notificaciones  avisos por persona, para administradores o para todos
+//
+// v6 añade los roles diferenciados: dueño y verificación de cada punto
+// (puntos.propietarioId, puntos.verificado) y la respuesta del negocio y la
+// moderación de cada reseña (resenas.respuesta, resenas.oculta).
 
 import 'dart:convert';
 
@@ -100,6 +104,13 @@ abstract class AlmacenLocal {
   Future<void> responderQueja(int id, String respuesta);
   Future<List<Notificacion>> cargarNotificaciones();
   Future<int> guardarNotificacion(Notificacion n);
+
+  // Roles diferenciados (v6).
+  /// Deja el punto a cargo de una cuenta de negocio (null lo libera).
+  Future<void> asignarPropietario(int puntoId, int? usuarioId);
+  Future<void> verificarPunto(int puntoId, bool verificado);
+  Future<void> responderResena(int id, String respuesta);
+  Future<void> ocultarResena(int id, bool oculta);
 }
 
 void _validarZona(String zona) {
@@ -130,7 +141,7 @@ class SqliteAbastoRepository extends AbastoRepository
   final DatabaseFactory? factory;
   final String? databasePath;
   Future<Database>? _database;
-  static const version = 5;
+  static const version = 6;
 
   @override
   bool get persistente => true;
@@ -159,6 +170,7 @@ class SqliteAbastoRepository extends AbastoRepository
           if (oldVersion < 3) await _migrarV3(db);
           if (oldVersion < 4) await _migrarV4(db);
           if (oldVersion < 5) await _migrarV5(db, nueva: false);
+          if (oldVersion < 6) await _migrarV6(db);
         },
         onCreate: (db, version) async {
           await db.execute(
@@ -169,6 +181,7 @@ class SqliteAbastoRepository extends AbastoRepository
           await _crearTablasV3(db);
           await _migrarV4(db);
           await _migrarV5(db, nueva: true);
+          await _migrarV6(db);
         },
       ),
     );
@@ -270,7 +283,13 @@ class SqliteAbastoRepository extends AbastoRepository
       }
     }
     for (final r in crearResenasDemo()) {
-      await db.insert('resenas', r.toMap()..remove('id'));
+      await db.insert(
+        'resenas',
+        r.toMap()
+          ..remove('id')
+          ..remove('respuesta')
+          ..remove('oculta'),
+      );
     }
     for (final q in crearQuejasDemo()) {
       await db.insert('quejas', q.toMap()..remove('id'));
@@ -280,7 +299,71 @@ class SqliteAbastoRepository extends AbastoRepository
     }
   }
 
+  /// v5 → v6: dueño y verificación de cada punto; respuesta del negocio y
+  /// moderación de cada reseña. Los puntos de ejemplo ya revisados quedan
+  /// verificados; los demás esperan al administrador.
+  static Future<void> _migrarV6(DatabaseExecutor db) async {
+    await db.execute('ALTER TABLE puntos ADD COLUMN propietarioId INTEGER');
+    await db.execute(
+      'ALTER TABLE puntos ADD COLUMN verificado INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute(
+      "ALTER TABLE resenas ADD COLUMN respuesta TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      'ALTER TABLE resenas ADD COLUMN oculta INTEGER NOT NULL DEFAULT 0',
+    );
+    for (final p in crearDatosDemo().where((p) => p.verificado)) {
+      await db.update(
+        'puntos',
+        {'verificado': 1},
+        where: 'id = ? AND nombre = ?',
+        whereArgs: [p.id, p.nombre],
+      );
+    }
+  }
+
   // ------------------------------------------------- reseñas, quejas, avisos
+
+  @override
+  Future<void> asignarPropietario(int puntoId, int? usuarioId) async {
+    await (await database).update(
+      'puntos',
+      {'propietarioId': usuarioId},
+      where: 'id = ?',
+      whereArgs: [puntoId],
+    );
+  }
+
+  @override
+  Future<void> verificarPunto(int puntoId, bool verificado) async {
+    await (await database).update(
+      'puntos',
+      {'verificado': verificado ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [puntoId],
+    );
+  }
+
+  @override
+  Future<void> responderResena(int id, String respuesta) async {
+    await (await database).update(
+      'resenas',
+      {'respuesta': respuesta.trim()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> ocultarResena(int id, bool oculta) async {
+    await (await database).update(
+      'resenas',
+      {'oculta': oculta ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 
   @override
   Future<List<Resena>> cargarResenas() async => (await (await database).query(
@@ -659,6 +742,35 @@ class MemoryAbastoRepository extends AbastoRepository
   }
 
   @override
+  Future<void> asignarPropietario(int puntoId, int? usuarioId) async {
+    for (final p in _puntos.where((p) => p.id == puntoId)) {
+      p.propietarioId = usuarioId;
+    }
+  }
+
+  @override
+  Future<void> verificarPunto(int puntoId, bool verificado) async {
+    for (final p in _puntos.where((p) => p.id == puntoId)) {
+      p.verificado = verificado;
+    }
+  }
+
+  void _cambiarResena(int id, Map<String, Object?> cambios) {
+    final i = _resenas.indexWhere((r) => r.id == id);
+    if (i >= 0) {
+      _resenas[i] = Resena.fromMap({..._resenas[i].toMap(), ...cambios});
+    }
+  }
+
+  @override
+  Future<void> responderResena(int id, String respuesta) async =>
+      _cambiarResena(id, {'respuesta': respuesta.trim()});
+
+  @override
+  Future<void> ocultarResena(int id, bool oculta) async =>
+      _cambiarResena(id, {'oculta': oculta ? 1 : 0});
+
+  @override
   Future<List<Notificacion>> cargarNotificaciones() async =>
       List.of(_avisos.reversed);
 
@@ -785,6 +897,10 @@ class MemoryAbastoRepository extends AbastoRepository
               ..longitud = null,
             punto.id!,
           );
+    // Dueño y verificación no se editan desde el formulario.
+    _puntos[i]
+      ..propietarioId = previo.propietarioId
+      ..verificado = previo.verificado;
     return _puntos[i].copia();
   }
 

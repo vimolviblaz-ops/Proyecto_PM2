@@ -59,22 +59,24 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
     try {
       final saved = await AppScope.read(context).guardarPunto(
         PuntoDistribucion(
-          id: widget.punto?.id,
-          nombre: _nombre.text.trim(),
-          zona: _zona,
-          tipoInsumo: _tipo,
-          estado: _estado,
-          precio: double.parse(_precio.text.trim().replaceAll(',', '.')),
-          horario: _horario.text.trim(),
-          direccion: _direccion.text.trim(),
-          telefono: _telefono.text.trim(),
-          ultimaActualizacion:
-              widget.punto?.ultimaActualizacion ??
-              DateTime.now().toIso8601String(),
-          inventario: Map.of(_inventario),
-          latitud: widget.punto?.latitud,
-          longitud: widget.punto?.longitud,
-        )..propietarioId = widget.punto?.propietarioId,
+            id: widget.punto?.id,
+            nombre: _nombre.text.trim(),
+            zona: _zona,
+            tipoInsumo: _tipo,
+            estado: _estado,
+            precio: double.parse(_precio.text.trim().replaceAll(',', '.')),
+            horario: _horario.text.trim(),
+            direccion: _direccion.text.trim(),
+            telefono: _telefono.text.trim(),
+            ultimaActualizacion:
+                widget.punto?.ultimaActualizacion ??
+                DateTime.now().toIso8601String(),
+            inventario: Map.of(_inventario),
+            latitud: widget.punto?.latitud,
+            longitud: widget.punto?.longitud,
+          )
+          ..propietarioId = widget.punto?.propietarioId
+          ..verificado = widget.punto?.verificado ?? false,
       );
       if (mounted) Navigator.pop(context, saved);
     } on ApiException catch (error) {
@@ -96,7 +98,11 @@ class _PuntoFormScreenState extends State<PuntoFormScreen> {
     child: Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.punto == null ? 'Registrar un punto' : 'Editar punto',
+          AppScope.of(context).esNegocio
+              ? (widget.punto == null
+                    ? 'Registrar mi tienda'
+                    : 'Editar mi tienda')
+              : (widget.punto == null ? 'Registrar un punto' : 'Editar punto'),
         ),
       ),
       body: AppBackground(

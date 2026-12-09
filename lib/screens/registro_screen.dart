@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/demo_data.dart';
 import '../main.dart';
+import '../models/usuario.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
@@ -34,6 +35,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   late bool _comunidad = widget.comunidad;
   int _paso = 1;
   String _zona = '';
+  String _rol = Rol.ciudadano;
   bool _busy = false, _listo = false;
   final _errores = <String, String>{};
   String? _errorGeneral;
@@ -102,6 +104,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
               email: datos.email,
               password: datos.password,
               zona: datos.zona,
+              rol: _rol,
             );
       HapticFeedback.lightImpact();
       if (!mounted) return;
@@ -260,6 +263,54 @@ class _RegistroScreenState extends State<RegistroScreen> {
           ],
         ),
       ),
+      if (!_comunidad) ...[
+        const SizedBox(height: Space.l),
+        r(
+          Row(
+            children: [
+              for (final (k, o) in const [
+                (
+                  Rol.ciudadano,
+                  'Soy comprador',
+                  'Busco insumos, reporto y opino',
+                  Icons.shopping_bag_outlined,
+                ),
+                (
+                  Rol.negocio,
+                  'Tengo un negocio',
+                  'Publico mi tienda y su stock',
+                  Icons.storefront_outlined,
+                ),
+              ].indexed) ...[
+                if (k > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    selected: _rol == o.$1,
+                    button: true,
+                    child: SurfaceCard(
+                      borderColor: _rol == o.$1 ? p.accent : null,
+                      padding: const EdgeInsets.all(12),
+                      onTap: () => setState(() => _rol = o.$1),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            o.$4,
+                            color: _rol == o.$1 ? p.accent : p.textSecondary,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(o.$2, style: t.body(14, 700)),
+                          Text(o.$3, style: t.secondary(12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: Space.l),
       r(
         AppField(

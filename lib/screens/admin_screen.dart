@@ -7,7 +7,6 @@ import '../models/usuario.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
 import '../widgets/common/app_button.dart';
-import '../widgets/common/app_field.dart';
 import '../widgets/common/pill_chip.dart';
 import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
@@ -18,7 +17,10 @@ import 'punto_form_screen.dart';
 /// Panel del administrador: resumen del catálogo, gestión de puntos,
 /// todos los reportes con su autor y asignación de roles.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key});
+  const AdminScreen({super.key, this.enPestana = false});
+
+  /// true cuando se muestra como pestaña «Gestión» (sin botón de volver).
+  final bool enPestana;
   @override
   State<AdminScreen> createState() => _AdminScreenState();
 }
@@ -111,6 +113,7 @@ class _AdminScreenState extends State<AdminScreen> {
       0 => _puntos(state.puntos),
       1 => _listaReportes(),
       2 => const QuejasAdmin(),
+      3 => const ResenasGestion(),
       _ => _listaUsuarios(state.esComunidad, state.usuario!),
     };
 
@@ -138,19 +141,25 @@ class _AdminScreenState extends State<AdminScreen> {
                         ScreenHeader(
                           title: 'Panel de administración',
                           highlight: 'administración',
-                          leading: IconButton(
-                            tooltip: 'Volver',
-                            onPressed: () => Navigator.maybePop(context),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                          ),
-                          trailing: Text(
-                            t.caps(
-                              state.esComunidad ? 'comunidad' : 'dispositivo',
-                            ),
-                            style: t.label(color: p.accent),
-                          ),
+                          leading: widget.enPestana
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Volver',
+                                  onPressed: () => Navigator.maybePop(context),
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                ),
+                          trailing: widget.enPestana
+                              ? null
+                              : Text(
+                                  t.caps(
+                                    state.esComunidad
+                                        ? 'comunidad'
+                                        : 'dispositivo',
+                                  ),
+                                  style: t.label(color: p.accent),
+                                ),
                           subtitle: Text(
-                            'Gestiona el catálogo, revisa lo que reporta la gente y asigna roles.',
+                            'Gestiona el catálogo, verifica tiendas, modera reseñas, responde quejas y asigna roles.',
                             style: t.secondary(15),
                           ),
                         ),
@@ -196,18 +205,27 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                       const SizedBox(height: Space.xl),
                       r(
-                        Segmented(
-                          options: const [
-                            ('Puntos', Icons.storefront_outlined),
-                            ('Reportes', Icons.campaign_outlined),
-                            ('Quejas', Icons.report_problem_outlined),
-                            ('Usuarios', Icons.manage_accounts_outlined),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final (k, o) in const [
+                              ('Puntos', Icons.storefront_outlined),
+                              ('Reportes', Icons.campaign_outlined),
+                              ('Quejas', Icons.report_problem_outlined),
+                              ('Reseñas', Icons.rate_review_outlined),
+                              ('Usuarios', Icons.manage_accounts_outlined),
+                            ].indexed)
+                              PillChip(
+                                label: o.$1,
+                                icon: o.$2,
+                                selected: _seccion == k,
+                                onTap: () => setState(() {
+                                  _seccion = k;
+                                  _recargar();
+                                }),
+                              ),
                           ],
-                          value: _seccion,
-                          onChanged: (v) => setState(() {
-                            _seccion = v;
-                            _recargar();
-                          }),
                         ),
                       ),
                       const SizedBox(height: Space.l),
@@ -262,8 +280,43 @@ class _AdminScreenState extends State<AdminScreen> {
                             style: t.secondary(12.5),
                           ),
                           const SizedBox(height: 6),
-                          StatusPill(punto.estado),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              StatusPill(punto.estado),
+                              Text(
+                                context.type.caps(
+                                  punto.verificado
+                                      ? 'verificada'
+                                      : 'sin verificar',
+                                ),
+                                style: context.type.label(
+                                  color: punto.verificado
+                                      ? context.palette.success
+                                      : context.palette.warning,
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: punto.verificado
+                          ? 'Quitar verificación de ${punto.nombre}'
+                          : 'Verificar ${punto.nombre}',
+                      onPressed: () =>
+                          AppScope.read(context)
+                              .verificarPunto(punto, !punto.verificado),
+                      icon: Icon(
+                        punto.verificado
+                            ? Icons.verified_rounded
+                            : Icons.verified_outlined,
+                        color: punto.verificado
+                            ? context.palette.success
+                            : null,
                       ),
                     ),
                     IconButton(

@@ -122,6 +122,25 @@ class DetalleScreen extends StatelessWidget {
                                   'Actualizado ${haceCuanto(actual.fechaActualizacion)}',
                                   style: t.mono(13, 600),
                                 ),
+                                if (actual.verificado)
+                                  Tooltip(
+                                    message: 'La administración comprobó que este punto es real',
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.verified_rounded,
+                                          size: 18,
+                                          color: p.success,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          t.caps('verificado'),
+                                          style: t.label(color: p.success),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

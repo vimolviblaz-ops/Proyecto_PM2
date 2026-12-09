@@ -98,6 +98,8 @@ class PerfilScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: Space.l),
+        r(_Permisos(rol: u.rolEfectivo)),
         if (u.esAdmin) ...[
           const SizedBox(height: Space.l),
           r(
@@ -392,6 +394,65 @@ class _Fila extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Lo que puede hacer cada rol, para que la diferencia se vea en la app.
+class _Permisos extends StatelessWidget {
+  const _Permisos({required this.rol});
+  final String rol;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final p = context.palette;
+    final lista = switch (rol) {
+      Rol.administrador => const [
+        'Ve estadísticas y gráficos de toda Cochabamba',
+        'Verifica tiendas y gestiona el catálogo completo',
+        'Modera reseñas y responde quejas',
+        'Asigna roles y exporta los datos en CSV',
+      ],
+      Rol.negocio => const [
+        'Administra su tienda: estado, stock por sección y horario',
+        'Responde reseñas y quejas de sus clientes',
+        'Recibe un aviso con cada opinión nueva',
+        'No califica a otras tiendas',
+      ],
+      Rol.invitado => const [
+        'Consulta puntos, el mapa y los estados',
+        'Crea una cuenta para reportar, opinar y guardar zonas',
+      ],
+      _ => const [
+        'Busca insumos por zona, tipo y estado',
+        'Reporta el estado real de cada punto',
+        'Deja reseñas y quejas formales',
+        'Guarda zonas y recibe avisos cuando cambian',
+      ],
+    };
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t.caps('Lo que puede hacer tu cuenta'),
+            style: t.label(color: p.accent),
+          ),
+          const SizedBox(height: 8),
+          for (final x in lista)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.check_rounded, size: 18, color: p.success),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(x, style: t.body(14))),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

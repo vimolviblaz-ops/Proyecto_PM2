@@ -135,10 +135,36 @@ class LocalAuthService {
     rol: (f['rol'] as String?) ?? Rol.ciudadano,
   );
 
-  /// Cuenta de administrador de demostración para presentar la app. Se crea
-  /// una sola vez, si el dispositivo todavía no tiene ningún administrador.
+  /// Cuentas de demostración para presentar la app, una por rol. Se crean
+  /// una sola vez en cada dispositivo.
   static const adminDemoEmail = 'admin@abastozona.bo';
   static const adminDemoPassword = 'Admin.Cocha2026';
+  static const negocioDemoEmail = 'tienda@abastozona.bo';
+  static const negocioDemoPassword = 'Tienda.Cocha2026';
+  static const compradorDemoEmail = 'vecino@abastozona.bo';
+  static const compradorDemoPassword = 'Vecino.Cocha2026';
+
+  /// Punto de ejemplo que administra la cuenta de negocio de demostración
+  /// (Almacén La Vecina).
+  static const negocioDemoPuntoId = 4;
+
+  Future<int?> _crearDemo(
+    String nombre,
+    String email,
+    String password,
+    String rol,
+  ) async {
+    final sal = base64Encode(List.generate(16, (_) => _random.nextInt(256)));
+    return almacen.crearUsuario({
+      'nombre': nombre,
+      'email': email,
+      'hash': _hash(password, sal),
+      'sal': sal,
+      'zona': 'Centro',
+      'rol': rol,
+      'creado': DateTime.now().toIso8601String(),
+    });
+  }
 
   Future<void> asegurarAdministrador() async {
     final usuarios = await almacen.listarUsuarios();
@@ -151,16 +177,37 @@ class LocalAuthService {
       );
       return;
     }
-    final sal = base64Encode(List.generate(16, (_) => _random.nextInt(256)));
-    await almacen.crearUsuario({
-      'nombre': 'Administración AbastoZona',
-      'email': adminDemoEmail,
-      'hash': _hash(adminDemoPassword, sal),
-      'sal': sal,
-      'zona': 'Centro',
-      'rol': Rol.administrador,
-      'creado': DateTime.now().toIso8601String(),
-    });
+    await _crearDemo(
+      'Administración AbastoZona',
+      adminDemoEmail,
+      adminDemoPassword,
+      Rol.administrador,
+    );
+  }
+
+  /// Administrador, negocio (dueño de Almacén La Vecina) y comprador de
+  /// demostración. Solo se crea la cuenta que todavía no exista.
+  Future<void> asegurarCuentasDemo() async {
+    await asegurarAdministrador();
+    if (await almacen.buscarUsuario(negocioDemoEmail) == null) {
+      final id = await _crearDemo(
+        'Rosa Almacén La Vecina',
+        negocioDemoEmail,
+        negocioDemoPassword,
+        Rol.negocio,
+      );
+      if (id != null) {
+        await almacen.asignarPropietario(negocioDemoPuntoId, id);
+      }
+    }
+    if (await almacen.buscarUsuario(compradorDemoEmail) == null) {
+      await _crearDemo(
+        'Vecino Comprador',
+        compradorDemoEmail,
+        compradorDemoPassword,
+        Rol.ciudadano,
+      );
+    }
   }
 
   Future<List<Usuario>> usuarios() async =>
@@ -191,8 +238,12 @@ class LocalAuthService {
     required String email,
     required String password,
     required String zona,
+    String rol = Rol.ciudadano,
   }) async {
     validarRegistro(nombre: nombre, email: email, password: password);
+    if (!Rol.registrables.contains(rol)) {
+      throw const AuthException('Elige si compras o tienes un negocio.');
+    }
     if (!zonas.skip(1).contains(zona)) {
       throw const AuthException('Elige tu zona principal.', campo: 'zona');
     }
@@ -204,7 +255,7 @@ class LocalAuthService {
       'hash': _hash(password, sal),
       'sal': sal,
       'zona': zona,
-      'rol': Rol.ciudadano,
+      'rol': rol,
       'creado': DateTime.now().toIso8601String(),
     });
     if (id == null) {
@@ -214,7 +265,13 @@ class LocalAuthService {
       );
     }
     await almacen.guardarAjuste(_claveSesion, '$id');
-    return Usuario(id: id, nombre: nombre.trim(), email: correo, zona: zona);
+    return Usuario(
+      id: id,
+      nombre: nombre.trim(),
+      email: correo,
+      zona: zona,
+      rol: rol,
+    );
   }
 
   Future<Usuario> iniciarSesion(String email, String password) async {

@@ -5,10 +5,14 @@ import '../models/punto_distribucion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import '../state/app_state.dart';
+import 'admin_screen.dart';
 import 'detalle_screen.dart';
 import 'favoritas_screen.dart';
 import 'inicio_screen.dart';
 import 'mapa_screen.dart';
+import 'mi_tienda_screen.dart';
+import 'panel_admin_screen.dart';
 import 'perfil_screen.dart';
 import 'puntos_screen.dart';
 import 'tutorial_screen.dart';
@@ -41,15 +45,84 @@ class HomeShellState extends State<HomeShell> {
     });
   }
 
-  static const _destinos = [
-    ('Inicio', Icons.home_outlined, Icons.home_rounded),
-    ('Puntos', Icons.list_alt_outlined, Icons.list_alt_rounded),
-    ('Mapa', Icons.map_outlined, Icons.map_rounded),
-    ('Mis zonas', Icons.favorite_border_rounded, Icons.favorite_rounded),
-    ('Perfil', Icons.person_outline_rounded, Icons.person_rounded),
-  ];
+  /// Pestañas de cada rol: el comprador busca y opina, el negocio
+  /// administra su tienda y la administración supervisa todo.
+  static List<(String, IconData, IconData, Widget)> destinosPara(
+    AppState state,
+  ) {
+    const puntos = (
+      'Puntos',
+      Icons.list_alt_outlined,
+      Icons.list_alt_rounded,
+      PuntosScreen(),
+    );
+    const mapa = ('Mapa', Icons.map_outlined, Icons.map_rounded, MapaScreen());
+    const perfil = (
+      'Perfil',
+      Icons.person_outline_rounded,
+      Icons.person_rounded,
+      PerfilScreen(),
+    );
+    if (state.esAdmin) {
+      return const [
+        (
+          'Panel',
+          Icons.insights_outlined,
+          Icons.insights_rounded,
+          PanelAdminScreen(),
+        ),
+        (
+          'Gestión',
+          Icons.admin_panel_settings_outlined,
+          Icons.admin_panel_settings_rounded,
+          AdminScreen(enPestana: true),
+        ),
+        puntos,
+        mapa,
+        perfil,
+      ];
+    }
+    if (state.esNegocio) {
+      return const [
+        (
+          'Mi tienda',
+          Icons.storefront_outlined,
+          Icons.storefront_rounded,
+          MiTiendaScreen(),
+        ),
+        (
+          'Clientes',
+          Icons.forum_outlined,
+          Icons.forum_rounded,
+          ClientesScreen(),
+        ),
+        puntos,
+        mapa,
+        perfil,
+      ];
+    }
+    return const [
+      ('Inicio', Icons.home_outlined, Icons.home_rounded, InicioScreen()),
+      puntos,
+      mapa,
+      (
+        'Mis zonas',
+        Icons.favorite_border_rounded,
+        Icons.favorite_rounded,
+        FavoritasScreen(),
+      ),
+      perfil,
+    ];
+  }
 
-  void irA(int tab) => setState(() => _tab = tab);
+  /// Va a la pestaña con ese nombre (si el rol la tiene).
+  void irA(String nombre) {
+    final i = destinosPara(AppScope.read(context))
+        .indexWhere((d) => d.$1 == nombre);
+    if (i >= 0) setState(() => _tab = i);
+  }
+
+  void _irAIndice(int i) => setState(() => _tab = i);
 
   void abrirDetalle(PuntoDistribucion punto) =>
       Navigator.push(context, appRoute(context, DetalleScreen(punto: punto)));
@@ -59,13 +132,9 @@ class HomeShellState extends State<HomeShell> {
     final state = AppScope.of(context);
     final ancho = MediaQuery.sizeOf(context).width >= 900;
     _revisarTutorial(state.tutorialPendiente);
-    final pantallas = [
-      const InicioScreen(),
-      const PuntosScreen(),
-      const MapaScreen(),
-      const FavoritasScreen(),
-      const PerfilScreen(),
-    ];
+    final destinos = destinosPara(state);
+    if (_tab >= destinos.length) _tab = 0;
+    final rol = state.usuario?.rolEfectivo ?? '';
     final body = AnimatedSwitcher(
       duration: motion(context, AppMotion.normal),
       switchInCurve: AppMotion.out,
@@ -79,7 +148,7 @@ class HomeShellState extends State<HomeShell> {
           child: child,
         ),
       ),
-      child: KeyedSubtree(key: ValueKey(_tab), child: pantallas[_tab]),
+      child: KeyedSubtree(key: ValueKey('$rol$_tab'), child: destinos[_tab].$4),
     );
     if (state.usuario == null) return const SizedBox.shrink();
     return Scaffold(
@@ -89,14 +158,14 @@ class HomeShellState extends State<HomeShell> {
                 children: [
                   NavigationRail(
                     selectedIndex: _tab,
-                    onDestinationSelected: irA,
+                    onDestinationSelected: _irAIndice,
                     labelType: NavigationRailLabelType.all,
                     leading: const Padding(
                       padding: EdgeInsets.symmetric(vertical: 20),
                       child: _RailBrand(),
                     ),
                     destinations: [
-                      for (final d in _destinos)
+                      for (final d in destinos)
                         NavigationRailDestination(
                           icon: Icon(d.$2),
                           selectedIcon: Icon(d.$3),
@@ -114,9 +183,9 @@ class HomeShellState extends State<HomeShell> {
           ? null
           : NavigationBar(
               selectedIndex: _tab,
-              onDestinationSelected: irA,
+              onDestinationSelected: _irAIndice,
               destinations: [
-                for (final d in _destinos)
+                for (final d in destinos)
                   NavigationDestination(
                     icon: Icon(d.$2),
                     selectedIcon: Icon(d.$3),

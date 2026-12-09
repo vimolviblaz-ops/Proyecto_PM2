@@ -15,5 +15,6 @@ npx esbuild tool/bodega3d_src/bodega.js --bundle --minify --format=iife --outfil
 | Productos, muebles, texturas de madera y yeso, letreros | Modelados por código en `bodega.js` (geometrías torneadas y materiales físicos) | Propios del proyecto |
 | Iluminación de ambiente | `RoomEnvironment` de three.js | MIT |
 
-Si la escena no puede cargar (equipo sin WebGL, sin conexión o en Android), la app
-muestra la versión dibujada de la bodega.
+En Android la escena se abre en un WebView desde https://abastozona.netlify.app
+(se puede cambiar con `--dart-define=BODEGA3D_URL=...`). Si no puede cargar (equipo
+sin WebGL o sin conexión), la app muestra la versión dibujada de la bodega.
