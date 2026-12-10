@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../router.dart';
 import '../data/demo_data.dart';
 import '../main.dart';
 import '../models/punto_distribucion.dart';
@@ -20,7 +22,6 @@ import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'opiniones.dart';
 import 'punto_form_screen.dart';
-import 'reportar_screen.dart';
 import 'requiere_cuenta.dart';
 
 /// Detalle de un punto: estado, mapa, disponibilidad reportada, historial,
@@ -356,10 +357,7 @@ class _BarraAcciones extends StatelessWidget {
                     return;
                   }
                   if (!context.mounted) return;
-                  await Navigator.push(
-                    context,
-                    appRoute(context, ReportarScreen(punto: punto)),
-                  );
+                  await context.push(Rutas.reportar(punto.id), extra: punto);
                 },
               ),
             ),

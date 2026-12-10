@@ -1,5 +1,7 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../router.dart';
 import '../data/demo_data.dart';
 import '../main.dart';
 import '../models/usuario.dart';
@@ -13,8 +15,6 @@ import '../widgets/effects/marquee_text.dart';
 import '../widgets/effects/micro.dart';
 import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
-import 'home_shell.dart';
-import 'registro_screen.dart';
 
 /// Inicio de sesión. La cuenta puede vivir solo en este celular (SQLite) o
 /// en línea (API Comunidad con SQLite o Cloud Firestore).
@@ -85,9 +85,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _irAInicio(Usuario usuario) async {
     final state = AppScope.read(context);
-    final nav = Navigator.of(context);
+    final router = GoRouter.of(context);
     final cargar = state.entrar(usuario);
-    nav.pushAndRemoveUntil(appRoute(context, const HomeShell()), (_) => false);
+    router.go(Rutas.inicio);
     await cargar;
   }
 
@@ -268,12 +268,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextButton(
                   onPressed: _busy
                       ? null
-                      : () => Navigator.push(
-                          context,
-                          appRoute(
-                            context,
-                            RegistroScreen(comunidad: _modo == 1),
-                          ),
+                      : () => context.push(
+                          '${Rutas.registro}?comunidad=${_modo == 1 ? 1 : 0}',
                         ),
                   child: Text(
                     'Regístrate',

@@ -1,13 +1,13 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../router.dart';
 import '../main.dart';
 import '../models/punto_distribucion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
-import '../widgets/effects/staggered_entrance.dart';
 import '../state/app_state.dart';
 import 'admin_screen.dart';
-import 'detalle_screen.dart';
 import 'favoritas_screen.dart';
 import 'inicio_screen.dart';
 import 'mapa_screen.dart';
@@ -15,7 +15,6 @@ import 'mi_tienda_screen.dart';
 import 'panel_admin_screen.dart';
 import 'perfil_screen.dart';
 import 'puntos_screen.dart';
-import 'tutorial_screen.dart';
 
 /// Navegación principal: barra inferior en móvil y riel lateral en pantallas
 /// anchas (web y tablet).
@@ -40,7 +39,7 @@ class HomeShellState extends State<HomeShell> {
     _tutorialAbierto = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        Navigator.push(context, fadeRoute(context, const TutorialScreen()));
+        context.push(Rutas.tutorial);
       }
     });
   }
@@ -125,7 +124,7 @@ class HomeShellState extends State<HomeShell> {
   void _irAIndice(int i) => setState(() => _tab = i);
 
   void abrirDetalle(PuntoDistribucion punto) =>
-      Navigator.push(context, appRoute(context, DetalleScreen(punto: punto)));
+      context.push(Rutas.punto(punto.id), extra: punto);
 
   @override
   Widget build(BuildContext context) {

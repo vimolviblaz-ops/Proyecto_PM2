@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../router.dart';
 import '../data/demo_data.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
@@ -22,7 +24,6 @@ import 'cuenta_screens.dart';
 import 'admin_screen.dart';
 import 'home_shell.dart';
 import 'tutorial_screen.dart';
-import 'login_screen.dart';
 
 const equipo = [
   (
@@ -373,11 +374,10 @@ class PerfilScreen extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    final nav = Navigator.of(context, rootNavigator: true);
-    final ruta = appRoute<void>(context, const LoginScreen());
+    final router = GoRouter.of(context);
     try {
       await state.cerrarEnTodos();
-      nav.pushAndRemoveUntil(ruta, (_) => false);
+      router.go(Rutas.login);
     } on AuthException catch (e) {
       if (context.mounted) mostrarMensaje(context, e.message);
     }
@@ -444,11 +444,10 @@ class PerfilScreen extends StatelessWidget {
     final password = clave.text;
     clave.dispose();
     if (ok != true || !context.mounted) return;
-    final nav = Navigator.of(context, rootNavigator: true);
-    final ruta = appRoute<void>(context, const LoginScreen());
+    final router = GoRouter.of(context);
     try {
       await state.eliminarCuenta(password);
-      nav.pushAndRemoveUntil(ruta, (_) => false);
+      router.go(Rutas.login);
     } on AuthException catch (e) {
       if (context.mounted) mostrarMensaje(context, e.message);
     } on StateError catch (e) {
@@ -625,10 +624,9 @@ class PerfilScreen extends StatelessWidget {
 /// Cierra la sesión actual y vuelve a la pantalla de ingreso.
 Future<void> irALogin(BuildContext context) async {
   final state = AppScope.read(context);
-  final nav = Navigator.of(context, rootNavigator: true);
-  final ruta = appRoute<void>(context, const LoginScreen());
+  final router = GoRouter.of(context);
   await state.cerrarSesion();
-  nav.pushAndRemoveUntil(ruta, (_) => false);
+  router.go(Rutas.login);
 }
 
 /// Tarjeta con foto (iniciales), nombre, correo, rol, zona y tipo de cuenta.
@@ -1366,11 +1364,7 @@ class _TiendaLegal extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                t.caps(texto),
-                style: t.label(size: 10),
-                maxLines: 1,
-              ),
+              child: Text(t.caps(texto), style: t.label(size: 10), maxLines: 1),
             ),
           ],
         ),

@@ -1,9 +1,9 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../router.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
-import '../widgets/effects/staggered_entrance.dart';
-import 'login_screen.dart';
 
 /// Devuelve true si el usuario puede reportar o guardar zonas. Si está
 /// explorando como invitado, le explica por qué necesita una cuenta y le
@@ -33,10 +33,9 @@ Future<bool> exigirCuenta(BuildContext context, String accion) async {
     ),
   );
   if (crear == true && context.mounted) {
-    final nav = Navigator.of(context, rootNavigator: true);
-    final ruta = appRoute<void>(context, const LoginScreen());
+    final router = GoRouter.of(context);
     await state.cerrarSesion();
-    nav.pushAndRemoveUntil(ruta, (_) => false);
+    router.go(Rutas.login);
   }
   return false;
 }
