@@ -2,7 +2,7 @@
 // Responsable: Alaitz Keyra Felipez Ledezma (modelo de datos, SQLite y zonas
 // favoritas sin conexión).
 //
-// Esquema SQLite (versión 6):
+// Esquema SQLite (versión 7):
 //   puntos          catálogo local con coordenadas
 //   favoritas       zonas guardadas para consultar sin conexión
 //   reportes        historial de reportes (estado, detalles y comentario)
@@ -13,10 +13,15 @@
 //   resenas         estrellas y comentario de los vecinos por punto
 //   quejas          quejas formales y la respuesta del administrador
 //   notificaciones  avisos por persona, para administradores o para todos
+//   perfiles        datos personales, avisos y datos de la tienda por cuenta
+//   contratos       contratos de afiliación firmados (negocio y admin)
+//   bitacora        actividad de cada cuenta y cambios de cada tienda
 //
 // v6 añade los roles diferenciados: dueño y verificación de cada punto
 // (puntos.propietarioId, puntos.verificado) y la respuesta del negocio y la
 // moderación de cada reseña (resenas.respuesta, resenas.oculta).
+//
+// v7 añade «Mi cuenta» completa: perfiles, contratos firmados y bitácora.
 
 import 'dart:convert';
 
@@ -25,6 +30,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/demo_data.dart';
 import '../models/comunidad.dart';
+import '../models/cuenta.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
 import '../models/usuario.dart';
@@ -111,6 +117,27 @@ abstract class AlmacenLocal {
   Future<void> verificarPunto(int puntoId, bool verificado);
   Future<void> responderResena(int id, String respuesta);
   Future<void> ocultarResena(int id, bool oculta);
+
+  // Mi cuenta (v7). La clave de cuenta es `l:<id>` (local) o `c:<id>`
+  // (Comunidad).
+  Future<String?> leerPerfil(String cuenta);
+  Future<void> guardarPerfil(String cuenta, String datos);
+  Future<int> guardarContrato(Contrato c);
+  Future<List<Contrato>> cargarContratos();
+  Future<void> cambiarEstadoContrato(int id, String estado);
+  Future<int> registrarEvento(Evento e);
+
+  /// Bitácora, la más reciente primero. Filtra por cuenta o por punto.
+  Future<List<Evento>> cargarEventos({
+    String? cuenta,
+    int? puntoId,
+    int limite = 300,
+  });
+  Future<void> actualizarCredenciales(int id, String hash, String sal);
+
+  /// Borra la cuenta local con su perfil y su bitácora personal. Los
+  /// contratos firmados se conservan como respaldo legal.
+  Future<void> eliminarUsuario(int id);
 }
 
 void _validarZona(String zona) {
@@ -141,7 +168,7 @@ class SqliteAbastoRepository extends AbastoRepository
   final DatabaseFactory? factory;
   final String? databasePath;
   Future<Database>? _database;
-  static const version = 6;
+  static const version = 7;
 
   @override
   bool get persistente => true;
@@ -171,6 +198,7 @@ class SqliteAbastoRepository extends AbastoRepository
           if (oldVersion < 4) await _migrarV4(db);
           if (oldVersion < 5) await _migrarV5(db, nueva: false);
           if (oldVersion < 6) await _migrarV6(db);
+          if (oldVersion < 7) await _migrarV7(db);
         },
         onCreate: (db, version) async {
           await db.execute(
@@ -182,6 +210,7 @@ class SqliteAbastoRepository extends AbastoRepository
           await _migrarV4(db);
           await _migrarV5(db, nueva: true);
           await _migrarV6(db);
+          await _migrarV7(db);
         },
       ),
     );
@@ -321,6 +350,116 @@ class SqliteAbastoRepository extends AbastoRepository
         whereArgs: [p.id, p.nombre],
       );
     }
+  }
+
+  /// v6 → v7: «Mi cuenta» completa. Solo se crean tablas nuevas, así que
+  /// ningún dato anterior cambia.
+  static Future<void> _migrarV7(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE TABLE perfiles (cuenta TEXT PRIMARY KEY, datos TEXT NOT NULL)',
+    );
+    await db.execute(
+      "CREATE TABLE contratos (id INTEGER PRIMARY KEY AUTOINCREMENT, cuenta TEXT NOT NULL, usuarioId INTEGER NOT NULL, nombre TEXT NOT NULL, ci TEXT NOT NULL, telefono TEXT NOT NULL, direccion TEXT NOT NULL DEFAULT '', rol TEXT NOT NULL, version TEXT NOT NULL, tienda TEXT NOT NULL DEFAULT '', fecha TEXT NOT NULL, firma TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'vigente', huella TEXT NOT NULL)",
+    );
+    await db.execute(
+      'CREATE TABLE bitacora (id INTEGER PRIMARY KEY AUTOINCREMENT, cuenta TEXT NOT NULL, usuarioId INTEGER NOT NULL, tipo TEXT NOT NULL, detalle TEXT NOT NULL, fecha TEXT NOT NULL, puntoId INTEGER, antes REAL, despues REAL)',
+    );
+    await db.execute('CREATE INDEX bitacora_cuenta ON bitacora(cuenta)');
+    await db.execute('CREATE INDEX bitacora_punto ON bitacora(puntoId)');
+  }
+
+  // ------------------------------------------------------------ mi cuenta
+
+  @override
+  Future<String?> leerPerfil(String cuenta) async {
+    final filas = await (await database).query(
+      'perfiles',
+      where: 'cuenta = ?',
+      whereArgs: [cuenta],
+    );
+    return filas.isEmpty ? null : filas.single['datos'] as String;
+  }
+
+  @override
+  Future<void> guardarPerfil(String cuenta, String datos) async {
+    await (await database).insert('perfiles', {
+      'cuenta': cuenta,
+      'datos': datos,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<int> guardarContrato(Contrato c) async =>
+      (await database).insert('contratos', c.toMap()..remove('id'));
+
+  @override
+  Future<List<Contrato>> cargarContratos() async =>
+      (await (await database).query(
+        'contratos',
+        orderBy: 'id DESC',
+      )).map(Contrato.fromMap).toList();
+
+  @override
+  Future<void> cambiarEstadoContrato(int id, String estado) async {
+    await (await database).update(
+      'contratos',
+      {'estado': estado},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<int> registrarEvento(Evento e) async =>
+      (await database).insert('bitacora', e.toMap()..remove('id'));
+
+  @override
+  Future<List<Evento>> cargarEventos({
+    String? cuenta,
+    int? puntoId,
+    int limite = 300,
+  }) async {
+    final where = <String>[
+      if (cuenta != null) 'cuenta = ?',
+      if (puntoId != null) 'puntoId = ?',
+    ];
+    return (await (await database).query(
+      'bitacora',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: [?cuenta, ?puntoId],
+      orderBy: 'id DESC',
+      limit: limite,
+    )).map(Evento.fromMap).toList();
+  }
+
+  @override
+  Future<void> actualizarCredenciales(int id, String hash, String sal) async {
+    await (await database).update(
+      'usuarios',
+      {'hash': hash, 'sal': sal},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> eliminarUsuario(int id) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('usuarios', where: 'id = ?', whereArgs: [id]);
+      await txn.delete('perfiles', where: 'cuenta = ?', whereArgs: ['l:$id']);
+      await txn.delete(
+        'bitacora',
+        where: 'cuenta = ? AND puntoId IS NULL',
+        whereArgs: ['l:$id'],
+      );
+      await txn.update(
+        'puntos',
+        {'propietarioId': null},
+        where: 'propietarioId = ?',
+        whereArgs: [id],
+      );
+    });
   }
 
   // ------------------------------------------------- reseñas, quejas, avisos
@@ -706,6 +845,73 @@ class MemoryAbastoRepository extends AbastoRepository
   final _resenas = <Resena>[];
   final _quejas = <Queja>[];
   final _avisos = <Notificacion>[];
+  final _perfiles = <String, String>{};
+  final _contratos = <Contrato>[];
+  final _bitacora = <Evento>[];
+
+  @override
+  Future<String?> leerPerfil(String cuenta) async => _perfiles[cuenta];
+
+  @override
+  Future<void> guardarPerfil(String cuenta, String datos) async =>
+      _perfiles[cuenta] = datos;
+
+  @override
+  Future<int> guardarContrato(Contrato c) async {
+    final id = _contratos.length + 1;
+    _contratos.add(Contrato.fromMap({...c.toMap(), 'id': id}));
+    return id;
+  }
+
+  @override
+  Future<List<Contrato>> cargarContratos() async =>
+      List.of(_contratos.reversed);
+
+  @override
+  Future<void> cambiarEstadoContrato(int id, String estado) async {
+    final i = _contratos.indexWhere((c) => c.id == id);
+    if (i >= 0) _contratos[i] = _contratos[i].conEstado(estado);
+  }
+
+  @override
+  Future<int> registrarEvento(Evento e) async {
+    final id = _bitacora.length + 1;
+    _bitacora.add(Evento.fromMap({...e.toMap(), 'id': id}));
+    return id;
+  }
+
+  @override
+  Future<List<Evento>> cargarEventos({
+    String? cuenta,
+    int? puntoId,
+    int limite = 300,
+  }) async => _bitacora.reversed
+      .where(
+        (e) =>
+            (cuenta == null || e.cuenta == cuenta) &&
+            (puntoId == null || e.puntoId == puntoId),
+      )
+      .take(limite)
+      .toList();
+
+  @override
+  Future<void> actualizarCredenciales(int id, String hash, String sal) async {
+    final u = await usuarioPorId(id);
+    if (u != null) {
+      u['hash'] = hash;
+      u['sal'] = sal;
+    }
+  }
+
+  @override
+  Future<void> eliminarUsuario(int id) async {
+    _usuarios.removeWhere((u) => u['id'] == id);
+    _perfiles.remove('l:$id');
+    _bitacora.removeWhere((e) => e.cuenta == 'l:$id' && e.puntoId == null);
+    for (final p in _puntos.where((p) => p.propietarioId == id)) {
+      p.propietarioId = null;
+    }
+  }
 
   @override
   Future<List<Resena>> cargarResenas() async => List.of(_resenas.reversed);

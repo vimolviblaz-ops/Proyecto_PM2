@@ -60,6 +60,13 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
     createSession: (token, id, expiry) =>
       sessions.doc(token).create({ user_id: id, expires_at: Timestamp.fromMillis(expiry) }),
     deleteSession: (token) => sessions.doc(token).delete(),
+    async deleteUserSessions(id) {
+      const found = await sessions.where('user_id', '==', id).get();
+      const batch = db.batch();
+      found.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    },
+    updatePassword: (id, password_hash, salt) => userRef(id).update({ password_hash, salt }),
     async getPoint(id) {
       return publicPoint((await pointRef(id).get()).data());
     },

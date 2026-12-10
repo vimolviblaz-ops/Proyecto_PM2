@@ -124,3 +124,25 @@ test('Roles: el administrador modera cualquier punto y ve todos los reportes', a
   assert.equal(edit.data.nombre, 'Moderado');
   assert.equal((await request(`/api/points/${id}`, { method: 'DELETE', token: admin.data.token })).status, 200);
 });
+
+test('Cambiar contraseña y cerrar sesión en todos los dispositivos', async (t) => {
+  const { app, request } = await start(); t.after(() => close(app));
+  const cuenta = account('clave@example.test');
+  const celular = (await request('/api/auth/register', { method: 'POST', body: cuenta })).data.token;
+  const laptop = (await request('/api/auth/login', { method: 'POST', body: cuenta })).data.token;
+  const mala = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: 'otra', nueva: 'NuevaClave2026!' } });
+  assert.equal(mala.status, 401);
+  const corta = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: cuenta.password, nueva: 'corta' } });
+  assert.equal(corta.status, 422);
+  const ok = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: cuenta.password, nueva: 'NuevaClave2026!' } });
+  assert.equal(ok.status, 200);
+  assert.equal((await request('/api/auth/me', { token: laptop })).status, 401);
+  assert.equal((await request('/api/auth/me', { token: celular })).status, 401);
+  assert.equal((await request('/api/auth/me', { token: ok.data.token })).status, 200);
+  assert.equal((await request('/api/auth/login', { method: 'POST', body: cuenta })).status, 401);
+  const nueva = { ...cuenta, password: 'NuevaClave2026!' };
+  const a = (await request('/api/auth/login', { method: 'POST', body: nueva })).data.token;
+  const b = (await request('/api/auth/login', { method: 'POST', body: nueva })).data.token;
+  assert.equal((await request('/api/auth/logout-all', { method: 'POST', token: a })).status, 200);
+  assert.equal((await request('/api/auth/me', { token: b })).status, 401);
+});

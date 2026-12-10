@@ -53,10 +53,7 @@ class PerfilScreen extends StatelessWidget {
         r(
           u.esInvitado
               ? const _TarjetaInvitado()
-              : _TarjetaUsuario(
-                  usuario: u,
-                  onZona: () => _elegirZona(context),
-                ),
+              : _TarjetaUsuario(usuario: u, onZona: () => _elegirZona(context)),
         ),
 
         // 2. Mi actividad en números
@@ -519,8 +516,11 @@ class _TarjetaInvitado extends StatelessWidget {
               CircleAvatar(
                 radius: 28,
                 backgroundColor: p.surfaceElevated,
-                child: Icon(Icons.person_outline_rounded,
-                    size: 30, color: p.accent),
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  size: 30,
+                  color: p.accent,
+                ),
               ),
               const SizedBox(width: Space.l),
               Expanded(
@@ -618,7 +618,10 @@ class _Dato extends StatelessWidget {
     final t = context.type;
     return SurfaceCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(vertical: Space.l, horizontal: Space.m),
+      padding: const EdgeInsets.symmetric(
+        vertical: Space.l,
+        horizontal: Space.m,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -699,10 +702,7 @@ class _Opcion extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
               if (trailing == null && onTap != null) ...[
                 const SizedBox(width: 4),
                 Icon(
@@ -761,8 +761,11 @@ class _Permisos extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.check_circle_outline_rounded,
-                    size: 18, color: p.success),
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: p.success,
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(x, style: t.body(14))),
               ],

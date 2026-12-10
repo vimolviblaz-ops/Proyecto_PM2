@@ -98,6 +98,9 @@ function sqliteStore(databasePath) {
       db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(token, id, expires);
     },
     deleteSession: (token) => db.prepare('DELETE FROM sessions WHERE token_hash=?').run(token),
+    deleteUserSessions: (id) => db.prepare('DELETE FROM sessions WHERE user_id=?').run(id),
+    updatePassword: (id, passwordHash, salt) =>
+      db.prepare('UPDATE users SET password_hash=?, salt=? WHERE id=?').run(passwordHash, salt, id),
     getPoint,
     listPoints: () => db.prepare('SELECT * FROM points WHERE deleted_at IS NULL ORDER BY id DESC').all().map(publicPoint),
     createPoint(point) {
@@ -242,6 +245,32 @@ export function createApp({ databasePath = resolve('data/abasto.sqlite'),
       if (path === '/api/auth/logout' && method === 'POST') {
         await userFor(req);
         await data.deleteSession(hash(req.headers.authorization.slice(7)));
+        respond(200, { data: { ok: true } }); return;
+      }
+      // Cambiar la contraseña: pide la actual, cierra todas las sesiones
+      // (también las de otros dispositivos) y devuelve una sesión nueva.
+      if (path === '/api/auth/password' && method === 'POST') {
+        const user = await userFor(req);
+        limited(`password:${user.id}`, authLimit, 15 * 60000);
+        const body = await bodyOf(req);
+        const actual = required(body.actual, 'Contraseña actual', 1, 128);
+        const nueva = required(body.nueva, 'Contraseña nueva', 10, 128);
+        if (actual === nueva) throw new ApiError(422, 'La contraseña nueva debe ser distinta de la actual.');
+        const stored = await data.findUser(user.email);
+        const candidate = await derive(actual, stored.salt, 64);
+        if (!timingSafeEqual(candidate, Buffer.from(stored.password_hash, 'hex'))) {
+          throw new ApiError(401, 'La contraseña actual no es correcta.');
+        }
+        const salt = randomBytes(16).toString('hex');
+        const passwordHash = (await derive(nueva, salt, 64)).toString('hex');
+        await data.updatePassword(user.id, passwordHash, salt);
+        await data.deleteUserSessions(user.id);
+        respond(200, { data: await session(user) }); return;
+      }
+      // Cerrar la sesión en todos los dispositivos.
+      if (path === '/api/auth/logout-all' && method === 'POST') {
+        const user = await userFor(req);
+        await data.deleteUserSessions(user.id);
         respond(200, { data: { ok: true } }); return;
       }
       if (path === '/api/points' && method === 'GET') {
