@@ -8,6 +8,20 @@ Proyecto final de **Programación Móvil**, Universidad Privada del Valle. Docen
 | --- | --- | --- | --- | --- |
 | ![](docs/capturas/03_inicio.png) | ![](docs/capturas/04_puntos.png) | ![](docs/capturas/06_detalle.png) | ![](docs/capturas/09_reportar_gracias.png) | ![](docs/capturas/13_inicio_oscuro.png) |
 
+**Tablero Trello del sprint:** [Proyecto de PM2](https://trello.com/b/Cm9tzqWQ) · **Integrantes:** Alaitz Keyra Felipez Ledezma, Jhoel Sebastian Mollo Ramirez, Hugo Santiago Nava Gonzales.
+
+## Tecnologías
+
+| Requisito | Cómo se cumple |
+| --- | --- |
+| Flutter, MVVM y rutas | View (`lib/screens`), ViewModel (`AppState`), Repository (`AbastoRepository`); navegación con **go_router** (`lib/router.dart`) |
+| Base local | SQLite (`sqflite`, FFI en escritorio, WebAssembly en web), esquema v8 |
+| Base en la nube | **Cloud Firestore** a través de la API Node (`backend/firestore_store.mjs`) |
+| Autenticación | Cuentas propias: PBKDF2 en el dispositivo y API con scrypt + token; reportar exige sesión (`redirect` de go_router) |
+| Mapas | OpenStreetMap con `flutter_map`, marcadores por punto y atribución visible |
+| Archivos | Foto de evidencia de cada reporte subida a **Cloudinary** con preset sin firma (`lib/services/cloudinary_service.dart`) |
+| Asincronía y errores | `async/await`, indicadores de carga, validación de formularios y mensajes claros |
+
 Más capturas en [docs/capturas](docs/capturas) y el detalle de la entrega en [docs/ENTREGA_FINAL.md](docs/ENTREGA_FINAL.md).
 
 ## Funciones
@@ -59,6 +73,12 @@ flutter run -d chrome          # web
 flutter run -d <dispositivo>   # Android
 ```
 
+Las fotos de evidencia de los reportes se suben a la cuenta de Cloudinary del equipo (cloud name `swyberc0`, *upload preset* `proyecto-movil` en modo **Unsigned**, carpeta `abastozona/reportes`). Ninguno de los dos datos es secreto y el API secret nunca va en la app. Para usar otra cuenta:
+
+```bash
+flutter run --dart-define=CLOUDINARY_CLOUD_NAME=<cloud_name> --dart-define=CLOUDINARY_UPLOAD_PRESET=<preset>
+```
+
 En Windows también están los scripts del equipo:
 
 ```powershell
@@ -98,7 +118,8 @@ lib/
   models/      PuntoDistribucion, Reporte, Usuario
   data/        datos de ejemplo, zonas, catálogo y filtros
   database/    SqliteAbastoRepository (v3), HttpAbastoRepository (Comunidad)
-  services/    LocalAuthService (PBKDF2) y ComunidadAuthService
+  router.dart  rutas go_router y redirect de acceso protegido
+  services/    LocalAuthService (PBKDF2), ComunidadAuthService, CloudinaryService
   state/       AppState: sesión, tema, filtros, favoritas, cola offline
   theme/       colores, tipografías, tiempos de animación y ThemeData
   widgets/
@@ -117,17 +138,17 @@ backend/       API Node.js (SQLite o Cloud Firestore)
 | Windows / Linux | SQLite con FFI |
 | Web | SQLite WebAssembly en IndexedDB |
 
-Esquema SQLite v5: `puntos` (con coordenadas e inventario por sección), `resenas`, `quejas`, `notificaciones`, `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
+Esquema SQLite v8 (13 tablas; v8 añade `reportes.foto` con la URL de Cloudinary): `puntos` (con coordenadas e inventario por sección), `resenas`, `quejas`, `notificaciones`, `favoritas`, `reportes` (estado, detalles, comentario y autor), `usuarios` (contraseña derivada con PBKDF2-HMAC-SHA256 y sal aleatoria, y rol), `ajustes` (sesión, tema, última sincronización), `cola_reportes` y `cache_comunidad`. La migración desde v1, v2 y v3 conserva los datos existentes (las cuentas antiguas quedan como ciudadanas).
 
 ## Pruebas
 
 ```bash
 flutter analyze               # sin incidencias
-flutter test                  # 21 pruebas
-cd backend && node --test     # 4 pruebas de la API
+flutter test                  # 47 pruebas
+cd backend && node --test     # 6 pruebas de la API
 ```
 
-Cubren: registro en dos pasos e inicio de sesión, contraseñas con vector de referencia PBKDF2, filtros combinados, detalle, reporte en tres pasos, favoritas, tema oscuro persistente, permisos por rol (invitado bloqueado al reportar, panel del administrador, alta de puntos y cambio de rol), Comunidad con reporte en cola sin señal y sincronización, migraciones SQLite v1 y v2, persistencia tras reabrir, cliente HTTP contra el servidor real y pantallas de 320 px con texto al 200 %.
+Cubren: rutas protegidas de go_router, subida a Cloudinary (preset sin firma, límite de tamaño, errores legibles), registro en dos pasos e inicio de sesión, contraseñas con vector de referencia PBKDF2, filtros combinados, detalle, reporte en tres pasos, favoritas, tema oscuro persistente, permisos por rol (invitado bloqueado al reportar, panel del administrador, alta de puntos y cambio de rol), Comunidad con reporte en cola sin señal y sincronización, migraciones SQLite v1 y v2, persistencia tras reabrir, cliente HTTP contra el servidor real y pantallas de 320 px con texto al 200 %.
 
 ## Equipo y contribuciones
 

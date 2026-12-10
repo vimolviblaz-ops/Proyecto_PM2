@@ -7,8 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'database/abasto_repository.dart';
 import 'database/http_abasto_repository.dart';
 import 'database/local_repository.dart';
+
+import 'package:go_router/go_router.dart';
+
+import 'router.dart';
 import 'screens/avisos.dart';
-import 'screens/splash_screen.dart';
 import 'services/sonido.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -55,6 +58,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final AppState _state;
+  late final GoRouter _router;
   late final Sonido _sonido = widget.sonido ?? SonidoAudio();
   final _navigatorKey = GlobalKey<NavigatorState>();
   SemanticsHandle? _webSemantics;
@@ -70,6 +74,11 @@ class _MyAppState extends State<MyApp> {
       iteracionesPbkdf2: widget.iteracionesPbkdf2,
       tutorialActivo: widget.tutorial,
     );
+    _router = crearRouter(
+      _state,
+      navigatorKey: _navigatorKey,
+      splash: widget.splash,
+    );
     unawaited(_state.iniciar());
   }
 
@@ -81,6 +90,7 @@ class _MyAppState extends State<MyApp> {
     if (widget.repository == null && local is SqliteAbastoRepository) {
       unawaited(local.close());
     }
+    _router.dispose();
     _state.dispose();
     super.dispose();
   }
@@ -90,7 +100,7 @@ class _MyAppState extends State<MyApp> {
     state: _state,
     child: ListenableBuilder(
       listenable: _state,
-      builder: (context, _) => MaterialApp(
+      builder: (context, _) => MaterialApp.router(
         title: 'AbastoZona',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Palette.crema),
@@ -98,13 +108,12 @@ class _MyAppState extends State<MyApp> {
         themeMode: _state.modoOscuro ? ThemeMode.dark : ThemeMode.light,
         themeAnimationDuration: AppMotion.theme,
         themeAnimationCurve: AppMotion.out,
-        navigatorKey: _navigatorKey,
+        routerConfig: _router,
         builder: (context, child) => AvisosHost(
           navigatorKey: _navigatorKey,
           sonido: _sonido,
           child: HeroMode(enabled: !reducirMovimiento(context), child: child!),
         ),
-        home: SplashScreen(duracion: widget.splash),
       ),
     ),
   );

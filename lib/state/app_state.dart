@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/catalogo.dart';
@@ -9,6 +12,7 @@ import '../data/demo_data.dart';
 import '../database/abasto_repository.dart';
 import '../database/http_abasto_repository.dart';
 import '../models/comunidad.dart';
+import '../models/cuenta.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
 import '../models/usuario.dart';
@@ -144,6 +148,13 @@ class AppState extends ChangeNotifier {
   }) async {
     final t = miTienda;
     if (t == null) throw StateError('Todavía no registraste tu tienda.');
+    if (!puedePublicar) {
+      throw StateError(
+        contratoSuspendido
+            ? 'Tu contrato está suspendido: la administración revisa tu tienda.'
+            : 'Firma el contrato de afiliación en «Mi cuenta» para publicar stock y precios.',
+      );
+    }
     final cambiada = t.copia()
       ..estado = estado ?? t.estado
       ..inventario = inventario ?? t.inventario
@@ -152,6 +163,7 @@ class AppState extends ChangeNotifier {
       ..precio = precio ?? t.precio
       ..ultimaActualizacion = DateTime.now().toIso8601String();
     await guardarPunto(cambiada);
+    await _registrarCambiosTienda(t, cambiada);
     if (estado != null && estado != t.estado) {
       await notificar(
         Notificacion(
@@ -265,6 +277,7 @@ class AppState extends ChangeNotifier {
       modoOscuro = await almacen.leerAjuste('tema') == 'oscuro';
       sonido = await almacen.leerAjuste('sonido') != 'no';
       await localAuth.asegurarCuentasDemo();
+      await _sembrarDemoCuenta();
       usuario = await localAuth.sesionActual();
       if (usuario == null && await almacen.leerAjuste('invitado') == '1') {
         usuario = Usuario.invitado.copyWith(
@@ -283,6 +296,10 @@ class AppState extends ChangeNotifier {
     if (u.esInvitado) await almacen.guardarAjuste('invitado', '1');
     notifyListeners();
     await cargar();
+    if (!u.esInvitado) {
+      await registrarEvento(TipoEvento.ingreso, dispositivoActual);
+    }
+    await cargarCuenta();
     final visto = await almacen.leerAjuste('tutorial_$_claveCuenta') == '1';
     tutorialPendiente = tutorialActivo && !visto;
     final n = noLeidas;
@@ -336,6 +353,9 @@ class AppState extends ChangeNotifier {
     }
     await almacen.guardarAjuste('invitado', null);
     usuario = null;
+    perfil = const PerfilPersonal();
+    contratos = [];
+    actividad = [];
     notificaciones = [];
     puntos = [];
     reportes = [];
@@ -354,6 +374,12 @@ class AppState extends ChangeNotifier {
       await localAuth.cambiarZona(u, zona);
     }
     usuario = u.copyWith(zona: zona);
+    if (!u.esInvitado) {
+      await registrarEvento(
+        TipoEvento.zona,
+        'Cambió su zona principal a $zona',
+      );
+    }
     notifyListeners();
   }
 
@@ -361,6 +387,456 @@ class AppState extends ChangeNotifier {
     modoOscuro = oscuro;
     notifyListeners();
     await almacen.guardarAjuste('tema', oscuro ? 'oscuro' : 'claro');
+  }
+
+  // ------------------------------------------------------------ mi cuenta
+
+  /// Versión del texto del contrato. Si cambia, hay que volver a firmar.
+  static const versionContrato = '2026.12';
+
+  PerfilPersonal perfil = const PerfilPersonal();
+
+  /// Admin: todos los contratos. Otros roles: solo los suyos.
+  List<Contrato> contratos = [];
+
+  /// Últimos movimientos de la cuenta (ingresos, reportes, cambios...).
+  List<Evento> actividad = [];
+
+  /// Clave de la cuenta en las tablas de Mi cuenta.
+  String get claveCuenta =>
+      '${usuario?.esComunidad == true ? 'c' : 'l'}:${usuario?.id ?? 0}';
+
+  static String get dispositivoActual => kIsWeb
+      ? 'Navegador web'
+      : switch (defaultTargetPlatform) {
+          TargetPlatform.android => 'Celular Android',
+          TargetPlatform.iOS => 'iPhone',
+          TargetPlatform.windows => 'Computadora Windows',
+          TargetPlatform.macOS => 'Mac',
+          _ => 'Computadora',
+        };
+
+  /// Negocios y administradores aceptan el contrato de afiliación.
+  bool get requiereContrato => esNegocio || esAdmin;
+
+  Contrato? get miContrato =>
+      contratos.where((c) => c.cuenta == claveCuenta).firstOrNull;
+
+  bool get debeFirmar => requiereContrato && miContrato == null;
+  bool get contratoSuspendido => miContrato?.vigente == false;
+
+  /// Un negocio publica stock y precios solo con el contrato vigente.
+  bool get puedePublicar => !esNegocio || miContrato?.vigente == true;
+
+  /// Puntos de vecino: un reporte, una reseña o una queja suman uno.
+  int get puntosVecino => reportes.length + misAportes;
+  int misAportes = 0;
+
+  NivelVecino get nivel => NivelVecino.de(puntosVecino);
+
+  Future<void> cargarCuenta() async {
+    if (usuario == null || esInvitado) return;
+    try {
+      perfil = PerfilPersonal.fromJson(await almacen.leerPerfil(claveCuenta));
+      final todos = await almacen.cargarContratos();
+      contratos = esAdmin
+          ? todos
+          : todos.where((c) => c.cuenta == claveCuenta).toList();
+      actividad = await almacen.cargarEventos(cuenta: claveCuenta, limite: 60);
+      misAportes = actividad
+          .where(
+            (e) => e.tipo == TipoEvento.resena || e.tipo == TipoEvento.queja,
+          )
+          .length;
+    } catch (_) {
+      // Sin tablas de cuenta (base antigua en pruebas): la app sigue.
+    }
+    notifyListeners();
+  }
+
+  Future<void> registrarEvento(
+    String tipo,
+    String detalle, {
+    int? puntoId,
+    double? antes,
+    double? despues,
+  }) async {
+    final u = usuario;
+    if (u == null || u.esInvitado) return;
+    final e = Evento(
+      cuenta: claveCuenta,
+      usuarioId: u.id,
+      tipo: tipo,
+      detalle: detalle,
+      fecha: DateTime.now(),
+      puntoId: puntoId,
+      antes: antes,
+      despues: despues,
+    );
+    final id = await almacen.registrarEvento(e);
+    actividad.insert(0, Evento.fromMap({...e.toMap(), 'id': id}));
+  }
+
+  Future<void> guardarPerfil(PerfilPersonal nuevo) async {
+    final tel = nuevo.telefono.replaceAll(RegExp(r'[\s-]'), '');
+    if (tel.isNotEmpty && !RegExp(r'^(\+?591)?[67]\d{7}$').hasMatch(tel)) {
+      throw ArgumentError(
+        'Escribe un celular boliviano de 8 dígitos (empieza con 6 o 7).',
+      );
+    }
+    if (nuevo.ci.trim().isNotEmpty &&
+        !RegExp(r'^\d{5,10}(-?[0-9A-Z]{1,3})?( ?[A-Z]{2})?$')
+            .hasMatch(nuevo.ci.trim().toUpperCase())) {
+      throw ArgumentError(
+        'El CI admite números, complemento y expedido (p. ej. 8456123 CB).',
+      );
+    }
+    perfil = nuevo.copyWith(telefono: tel, ci: nuevo.ci.trim().toUpperCase());
+    await almacen.guardarPerfil(claveCuenta, perfil.toJson());
+    await registrarEvento(TipoEvento.perfil, 'Actualizó sus datos personales');
+    notifyListeners();
+  }
+
+  Future<void> cambiarPassword(String actual, String nueva) async {
+    final u = usuario!;
+    if (u.esComunidad) {
+      await comunidadAuth.cambiarPassword(actual, nueva);
+    } else {
+      await localAuth.cambiarPassword(u, actual, nueva);
+    }
+    perfil = perfil.copyWith(passwordCambiada: DateTime.now());
+    await almacen.guardarPerfil(claveCuenta, perfil.toJson());
+    await registrarEvento(TipoEvento.password, 'Cambió su contraseña');
+    notifyListeners();
+  }
+
+  /// Cierra la sesión en todos los dispositivos. En una cuenta local la
+  /// sesión solo existe en este dispositivo.
+  Future<void> cerrarEnTodos() async {
+    if (esComunidad) await comunidadAuth.cerrarTodas();
+    await cerrarSesion();
+  }
+
+  /// Borra la cuenta local. Los contratos firmados quedan como respaldo.
+  Future<void> eliminarCuenta(String password) async {
+    final u = usuario!;
+    if (u.esComunidad) {
+      throw StateError('Las cuentas en línea se eliminan desde el servidor.');
+    }
+    if (u.esAdmin) {
+      throw StateError('La cuenta de administración no se puede eliminar.');
+    }
+    await localAuth.eliminarCuenta(u, password);
+    await cerrarSesion();
+  }
+
+  /// Todo lo que la app guarda de esta cuenta, en JSON legible.
+  String exportarMisDatos() {
+    final u = usuario!;
+    return const JsonEncoder.withIndent('  ').convert({
+      'exportado': DateTime.now().toIso8601String(),
+      'cuenta': {
+        'id': u.id,
+        'nombre': u.nombre,
+        'correo': u.email,
+        'rol': Rol.etiqueta(u.rolEfectivo),
+        'zona': u.zona,
+        'tipo': u.esComunidad ? 'En línea' : 'Este dispositivo',
+      },
+      'perfil': perfil.toMap(),
+      'zonasGuardadas': favoritas.toList(),
+      'reportes': [
+        for (final r in reportes)
+          {
+            'punto': r.nombre,
+            'zona': r.zona,
+            'estado': r.estado,
+            'fecha': r.fecha.toIso8601String(),
+          },
+      ],
+      'contratos': [
+        for (final c in contratos.where((c) => c.cuenta == claveCuenta))
+          c.toMap()..remove('firma'),
+      ],
+      'actividad': [
+        for (final e in actividad)
+          {
+            'tipo': e.tipo,
+            'detalle': e.detalle,
+            'fecha': e.fecha.toIso8601String(),
+          },
+      ],
+    });
+  }
+
+  /// Firma el contrato con los datos del perfil y la firma dibujada.
+  Future<Contrato> firmarContrato(List<List<(double, double)>> firma) async {
+    final u = usuario!;
+    if (!requiereContrato) {
+      throw StateError('Solo negocios y administradores firman el contrato.');
+    }
+    if (!perfil.completoParaContrato) {
+      throw StateError(
+        'Completa tu nombre, CI, teléfono y dirección antes de firmar.',
+      );
+    }
+    if (firma.where((t) => t.length > 1).isEmpty) {
+      throw ArgumentError('Dibuja tu firma en el recuadro.');
+    }
+    final fecha = DateTime.now();
+    final c = Contrato(
+      cuenta: claveCuenta,
+      usuarioId: u.id,
+      nombre: perfil.nombreCompleto.trim(),
+      ci: perfil.ci,
+      telefono: perfil.telefono,
+      direccion: perfil.direccion,
+      rol: u.rolEfectivo,
+      version: versionContrato,
+      tienda: miTienda?.nombre ?? '',
+      fecha: fecha,
+      firma: firma,
+      huella: Contrato.calcularHuella(
+        cuenta: claveCuenta,
+        nombre: perfil.nombreCompleto.trim(),
+        ci: perfil.ci,
+        telefono: perfil.telefono,
+        rol: u.rolEfectivo,
+        version: versionContrato,
+        fecha: fecha,
+        firma: Contrato.firmaATexto(firma),
+      ),
+    );
+    final id = await almacen.guardarContrato(c);
+    final guardado = Contrato.fromMap({...c.toMap(), 'id': id});
+    contratos.insert(0, guardado);
+    await registrarEvento(
+      TipoEvento.contrato,
+      'Firmó el contrato ${guardado.numero}',
+    );
+    if (u.esNegocio) {
+      await notificar(
+        Notificacion(
+          para: 'admin',
+          tipo: 'verificacion',
+          titulo:
+              'Contrato firmado: ${guardado.tienda.isEmpty ? guardado.nombre : guardado.tienda}',
+          cuerpo: '${guardado.nombre} aceptó el contrato ${guardado.numero}.',
+          fecha: fecha,
+          puntoId: miTienda?.id,
+          origenId: u.id,
+        ),
+      );
+    }
+    notifyListeners();
+    return guardado;
+  }
+
+  /// La administración suspende (o reactiva) un contrato. La tienda deja de
+  /// poder publicar mientras esté suspendida.
+  Future<void> suspenderContrato(
+    Contrato c,
+    bool suspender, {
+    String motivo = '',
+  }) async {
+    if (!esAdmin) {
+      throw StateError('Solo la administración suspende contratos.');
+    }
+    final estado = suspender
+        ? EstadoContrato.suspendido
+        : EstadoContrato.vigente;
+    await almacen.cambiarEstadoContrato(c.id!, estado);
+    final i = contratos.indexWhere((x) => x.id == c.id);
+    if (i >= 0) contratos[i] = contratos[i].conEstado(estado);
+    await registrarEvento(
+      TipoEvento.suspension,
+      '${suspender ? 'Suspendió' : 'Reactivó'} el contrato ${c.numero}${motivo.isEmpty ? '' : ': $motivo'}',
+    );
+    await notificar(
+      Notificacion(
+        para: 'u:${c.usuarioId}',
+        tipo: 'verificacion',
+        titulo: suspender
+            ? 'Tu contrato fue suspendido'
+            : 'Tu contrato está vigente otra vez',
+        cuerpo: suspender
+            ? 'La administración revisa tu tienda por la cláusula 5 (uso prohibido). ${motivo.isEmpty ? '' : 'Motivo: $motivo'}'
+            : 'Ya puedes volver a publicar stock y precios.',
+        fecha: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Historial de cambios de una tienda (para el negocio y el admin).
+  Future<List<Evento>> historialTienda(int puntoId) =>
+      almacen.cargarEventos(puntoId: puntoId, limite: 100);
+
+  /// Alertas de posible agio o manipulación para el administrador.
+  Future<List<AlertaSospecha>> alertas() async {
+    final eventos = await almacen.cargarEventos(limite: 1000);
+    return detectarAlertas(
+      eventos.where((e) => TipoEvento.deTienda.contains(e.tipo)).toList(),
+      {
+        for (final p in puntos)
+          if (p.id != null) p.id!: p.nombre,
+      },
+    );
+  }
+
+  Future<void> _registrarCambiosTienda(
+    PuntoDistribucion antes,
+    PuntoDistribucion despues,
+  ) async {
+    final id = antes.id;
+    if (despues.precio != antes.precio) {
+      await registrarEvento(
+        TipoEvento.precio,
+        'Precio de Bs ${antes.precio.toStringAsFixed(2)} a Bs ${despues.precio.toStringAsFixed(2)}',
+        puntoId: id,
+        antes: antes.precio,
+        despues: despues.precio,
+      );
+    }
+    if (despues.estado != antes.estado ||
+        !mapEquals(despues.inventario, antes.inventario)) {
+      await registrarEvento(
+        TipoEvento.stock,
+        despues.estado != antes.estado
+            ? 'Estado: ${antes.estado} → ${despues.estado}'
+            : 'Actualizó el stock por sección',
+        puntoId: id,
+      );
+    }
+    if (despues.horario != antes.horario) {
+      await registrarEvento(
+        TipoEvento.horario,
+        'Horario: ${despues.horario}',
+        puntoId: id,
+      );
+    }
+  }
+
+  /// Datos de demostración para la defensa: perfiles, el contrato firmado
+  /// de la tienda demo y un historial con una subida de precio sospechosa.
+  Future<void> _sembrarDemoCuenta() async {
+    if (await almacen.leerAjuste('demo_cuenta_v7') == '1') return;
+    final tienda = await almacen.buscarUsuario(
+      LocalAuthService.negocioDemoEmail,
+    );
+    final admin = await almacen.buscarUsuario(LocalAuthService.adminDemoEmail);
+    final vecino = await almacen.buscarUsuario(
+      LocalAuthService.compradorDemoEmail,
+    );
+    if (tienda == null || admin == null) return;
+    final tid = tienda['id'] as int;
+    const rosa = PerfilPersonal(
+      nombreCompleto: 'Rosa Mamani Quispe',
+      ci: '6543210 CB',
+      telefono: '71234567',
+      direccion: 'Av. América 1450, Cala Cala',
+      emergencia: 'Juan Mamani · 76543210',
+      tienda: DatosTienda(
+        razonSocial: 'Almacén La Vecina',
+        nit: '6543210019',
+        licencia: 'LF-CBBA-2024-08812',
+      ),
+    );
+    await almacen.guardarPerfil('l:$tid', rosa.toJson());
+    await almacen.guardarPerfil(
+      'l:${admin['id']}',
+      const PerfilPersonal(
+        nombreCompleto: 'Administración AbastoZona',
+        ci: '9876543 CB',
+        telefono: '70011223',
+        direccion: 'Univalle, Campus Tiquipaya',
+      ).toJson(),
+    );
+    if (vecino != null) {
+      await almacen.guardarPerfil(
+        'l:${vecino['id']}',
+        const PerfilPersonal(
+          nombreCompleto: 'Vecino Comprador',
+          telefono: '68877665',
+          direccion: 'Calle Junín 230, Centro',
+        ).toJson(),
+      );
+    }
+    final hace = DateTime.now().subtract(const Duration(days: 12));
+    final firma = firmaDemo();
+    await almacen.guardarContrato(
+      Contrato(
+        cuenta: 'l:$tid',
+        usuarioId: tid,
+        nombre: rosa.nombreCompleto,
+        ci: rosa.ci,
+        telefono: rosa.telefono,
+        direccion: rosa.direccion,
+        rol: Rol.negocio,
+        version: versionContrato,
+        tienda: 'Almacén La Vecina',
+        fecha: hace,
+        firma: firma,
+        huella: Contrato.calcularHuella(
+          cuenta: 'l:$tid',
+          nombre: rosa.nombreCompleto,
+          ci: rosa.ci,
+          telefono: rosa.telefono,
+          rol: Rol.negocio,
+          version: versionContrato,
+          fecha: hace,
+          firma: Contrato.firmaATexto(firma),
+        ),
+      ),
+    );
+    const pid = LocalAuthService.negocioDemoPuntoId;
+    final ahora = DateTime.now();
+    Evento ev(
+      String tipo,
+      String detalle,
+      Duration atras, {
+      double? a,
+      double? d,
+    }) => Evento(
+      cuenta: 'l:$tid',
+      usuarioId: tid,
+      tipo: tipo,
+      detalle: detalle,
+      fecha: ahora.subtract(atras),
+      puntoId: pid,
+      antes: a,
+      despues: d,
+    );
+    for (final e in [
+      ev(TipoEvento.horario, 'Horario: 07:00 – 21:00', const Duration(days: 3)),
+      ev(
+        TipoEvento.stock,
+        'Estado: Poco stock → Disponible',
+        const Duration(days: 2),
+      ),
+      ev(
+        TipoEvento.precio,
+        'Precio de Bs 22.50 a Bs 23.00',
+        const Duration(days: 1),
+        a: 22.5,
+        d: 23,
+      ),
+      ev(
+        TipoEvento.precio,
+        'Precio de Bs 23.00 a Bs 35.00',
+        const Duration(hours: 5),
+        a: 23,
+        d: 35,
+      ),
+      ev(
+        TipoEvento.respuesta,
+        'Respondió una queja de un cliente',
+        const Duration(hours: 3),
+      ),
+    ]) {
+      await almacen.registrarEvento(e);
+    }
+    await almacen.guardarAjuste('demo_cuenta_v7', '1');
   }
 
   // ------------------------------------------------------------- catálogo
@@ -542,6 +1018,10 @@ class AppState extends ChangeNotifier {
     );
     final id = await almacen.guardarResena(r);
     resenas.insert(0, Resena.fromMap({...r.toMap(), 'id': id}));
+    await registrarEvento(
+      TipoEvento.resena,
+      'Calificó ${punto.nombre} con $estrellas ★',
+    );
     notifyListeners();
     await notificar(
       Notificacion(
@@ -652,6 +1132,10 @@ class AppState extends ChangeNotifier {
     final id = await almacen.guardarQueja(q);
     final guardada = Queja.fromMap({...q.toMap(), 'id': id});
     quejas.insert(0, guardada);
+    await registrarEvento(
+      TipoEvento.queja,
+      'Presentó la queja N.º $id sobre ${punto.nombre}',
+    );
     notifyListeners();
     await notificar(
       Notificacion(
@@ -794,6 +1278,7 @@ class AppState extends ChangeNotifier {
         comentario: detalle.comentario,
         detalles: detalle.detalles,
         autor: usuario?.primerNombre ?? '',
+        foto: detalle.foto,
       ),
     );
     notifyListeners();
@@ -877,3 +1362,20 @@ String etiquetaCorta(String estado) => switch (estado) {
   'Agotado' => 'agotado',
   _ => 'disponible',
 };
+
+/// Firma de ejemplo (trazos normalizados) para la tienda de demostración.
+List<List<(double, double)>> firmaDemo() {
+  List<(double, double)> curva(double x0, double x1, double fase, double amp) =>
+      [
+        for (var i = 0; i <= 40; i++)
+          (
+            x0 + (x1 - x0) * i / 40,
+            .55 + amp * sin(i / 40 * pi * 3 + fase) * (1 - i / 60),
+          ),
+      ];
+  return [
+    curva(.08, .42, 0, .22),
+    curva(.40, .78, 1.2, .16),
+    [(.30, .82), (.55, .78), (.88, .74)],
+  ];
+}

@@ -60,6 +60,13 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
     createSession: (token, id, expiry) =>
       sessions.doc(token).create({ user_id: id, expires_at: Timestamp.fromMillis(expiry) }),
     deleteSession: (token) => sessions.doc(token).delete(),
+    async deleteUserSessions(id) {
+      const found = await sessions.where('user_id', '==', id).get();
+      const batch = db.batch();
+      found.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    },
+    updatePassword: (id, password_hash, salt) => userRef(id).update({ password_hash, salt }),
     async getPoint(id) {
       return publicPoint((await pointRef(id).get()).data());
     },
@@ -75,7 +82,7 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         return result;
       });
     },
-    changePoint(id, fields, { owner, reporter, reporterName = '' }) {
+    changePoint(id, fields, { owner, reporter, reporterName = '', foto = '' }) {
       return db.runTransaction(async (transaction) => {
         const ref = pointRef(id);
         const point = requiredPoint(publicPoint((await transaction.get(ref)).data()));
@@ -83,7 +90,7 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         if (reporter !== undefined) {
           transaction.create(userReports(reporter).doc(), {
             puntoId: id, nombre: point.nombre, zona: point.zona,
-            estado: fields.estado, fecha: fields.ultimaActualizacion, autor: reporterName,
+            estado: fields.estado, fecha: fields.ultimaActualizacion, autor: reporterName, foto,
           });
         }
         transaction.update(ref, fields);

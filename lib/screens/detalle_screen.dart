@@ -1,10 +1,13 @@
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../router.dart';
 import '../data/demo_data.dart';
 import '../main.dart';
 import '../models/punto_distribucion.dart';
+import '../services/cloudinary_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bodega/mini_bodega.dart';
 import '../widgets/common/app_background.dart';
@@ -19,7 +22,6 @@ import '../widgets/effects/split_text.dart';
 import '../widgets/effects/staggered_entrance.dart';
 import 'opiniones.dart';
 import 'punto_form_screen.dart';
-import 'reportar_screen.dart';
 import 'requiere_cuenta.dart';
 
 /// Detalle de un punto: estado, mapa, disponibilidad reportada, historial,
@@ -248,6 +250,7 @@ class DetalleScreen extends StatelessWidget {
                                     pie:
                                         '${rep.autor.isEmpty ? 'Vecino' : rep.autor} · ${haceCuanto(rep.fecha)}',
                                     color: p.estado(rep.estado),
+                                    foto: rep.foto,
                                   ),
                                 ),
                               ),
@@ -354,10 +357,7 @@ class _BarraAcciones extends StatelessWidget {
                     return;
                   }
                   if (!context.mounted) return;
-                  await Navigator.push(
-                    context,
-                    appRoute(context, ReportarScreen(punto: punto)),
-                  );
+                  await context.push(Rutas.reportar(punto.id), extra: punto);
                 },
               ),
             ),
@@ -469,9 +469,17 @@ class _Dato extends StatelessWidget {
 }
 
 class _Cita extends StatelessWidget {
-  const _Cita({required this.texto, required this.pie, required this.color});
+  const _Cita({
+    required this.texto,
+    required this.pie,
+    required this.color,
+    this.foto = '',
+  });
   final String texto, pie;
   final Color color;
+
+  /// Foto de evidencia del reporte (URL de Cloudinary), si la hay.
+  final String foto;
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -488,9 +496,54 @@ class _Cita extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('«$texto»', style: t.quote()),
+          if (foto.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _FotoReporte(url: foto),
+          ],
           const SizedBox(height: 8),
           Text(t.caps(pie), style: t.label()),
         ],
+      ),
+    );
+  }
+}
+
+/// Miniatura de la foto de un reporte; al tocarla se ve completa.
+class _FotoReporte extends StatelessWidget {
+  const _FotoReporte({required this.url});
+  final String url;
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Ver la foto del reporte',
+      child: GestureDetector(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => Dialog(
+            clipBehavior: Clip.antiAlias,
+            child: InteractiveViewer(
+              child: Image.network(
+                CloudinaryService.miniatura(url, ancho: 1400),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Padding(
+                  padding: EdgeInsets.all(Space.xl),
+                  child: Text('No se pudo cargar la foto.'),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            CloudinaryService.miniatura(url),
+            height: 160,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
       ),
     );
   }

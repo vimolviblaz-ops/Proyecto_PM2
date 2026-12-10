@@ -62,6 +62,7 @@ void main() {
       scrollable: vertical,
     );
     await tocar(tester, texto('Cerrar sesión'), 20);
+    await tocar(tester, find.text('Salir'), 20);
   }
 
   for (final (nombre, size, escala) in [

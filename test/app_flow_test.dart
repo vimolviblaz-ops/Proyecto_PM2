@@ -182,7 +182,8 @@ void main() {
     await abrirApp(tester, repo: repo);
     await tocar(tester, find.text('Explorar sin cuenta'), 20);
     await irATab(tester, 'PERFIL');
-    await tocar(tester, find.byType(Switch));
+    await tester.scrollUntilVisible(find.text('Terminal neón'), 200);
+    await tocar(tester, find.text('Terminal neón'));
     expect(find.text('Terminal neón'), findsOneWidget);
     expect(await repo.leerAjuste('tema'), 'oscuro');
     await irATab(tester, 'PUNTOS');
@@ -195,7 +196,7 @@ void main() {
     final api = ApiFalsa();
     final repo = MemoryAbastoRepository();
     await abrirApp(tester, repo: repo, api: api);
-    await tocar(tester, find.text('Comunidad'));
+    await tocar(tester, find.text('En línea'));
     await escribir(tester, 'CORREO', 'hugo@correo.com');
     await escribir(tester, 'CONTRASEÑA', 'comunidad123');
     await tocar(tester, find.text('Entrar'), 25);
@@ -255,6 +256,7 @@ void main() {
       await irATab(tester, 'PERFIL');
       await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
       await tocar(tester, find.text('Cerrar sesión'), 15);
+      await tocar(tester, find.text('Salir'), 15);
       await entrarLocal(tester, 'jhoel@correo.com', 'Abasto2026!');
       await avanzar(tester, 10);
       expect(find.byType(TutorialScreen), findsNothing);
@@ -327,6 +329,7 @@ void main() {
       await irATab(tester, 'PERFIL');
       await tester.scrollUntilVisible(find.text('Cerrar sesión'), 200);
       await tocar(tester, find.text('Cerrar sesión'), 15);
+      await tocar(tester, find.text('Salir'), 15);
       await entrarLocal(
         tester,
         LocalAuthService.adminDemoEmail,

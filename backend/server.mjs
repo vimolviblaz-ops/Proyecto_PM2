@@ -26,6 +26,15 @@ function member(value, choices, name) {
   if (!choices.includes(value)) throw new ApiError(422, `${name} no válido.`);
   return value;
 }
+// Foto de evidencia: solo URL https de Cloudinary (la app la sube antes).
+const FOTO_CLOUDINARY = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/\S+$/;
+function fotoInput(value) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string' || value.length > 500 || !FOTO_CLOUDINARY.test(value)) {
+    throw new ApiError(422, 'Foto no válida: debe ser una imagen de Cloudinary.');
+  }
+  return value;
+}
 function pointInput(body) {
   const precio = body.precio;
   if (typeof precio !== 'number' || !Number.isFinite(precio) || precio < 0 || precio > 100000) {
@@ -76,12 +85,16 @@ function sqliteStore(databasePath) {
     CREATE TABLE IF NOT EXISTS reports (
       id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
       puntoId INTEGER NOT NULL REFERENCES points(id), nombre TEXT NOT NULL, zona TEXT NOT NULL,
-      estado TEXT NOT NULL, fecha TEXT NOT NULL);
+      estado TEXT NOT NULL, fecha TEXT NOT NULL, foto TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS favorites (
       user_id INTEGER NOT NULL REFERENCES users(id), zona TEXT NOT NULL, PRIMARY KEY(user_id, zona));
     CREATE INDEX IF NOT EXISTS reports_user ON reports(user_id, id DESC);
     CREATE INDEX IF NOT EXISTS points_owner ON points(propietarioId, deleted_at);
     PRAGMA user_version = 1;`);
+  // Bases creadas antes de la foto de evidencia: se agrega la columna.
+  if (!db.prepare('PRAGMA table_info(reports)').all().some((c) => c.name === 'foto')) {
+    db.exec("ALTER TABLE reports ADD COLUMN foto TEXT NOT NULL DEFAULT ''");
+  }
   const getPoint = (id) => publicPoint(db.prepare('SELECT * FROM points WHERE id=?').get(id));
   return {
     check: () => db.prepare('SELECT 1').get(),
@@ -98,6 +111,9 @@ function sqliteStore(databasePath) {
       db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(token, id, expires);
     },
     deleteSession: (token) => db.prepare('DELETE FROM sessions WHERE token_hash=?').run(token),
+    deleteUserSessions: (id) => db.prepare('DELETE FROM sessions WHERE user_id=?').run(id),
+    updatePassword: (id, passwordHash, salt) =>
+      db.prepare('UPDATE users SET password_hash=?, salt=? WHERE id=?').run(passwordHash, salt, id),
     getPoint,
     listPoints: () => db.prepare('SELECT * FROM points WHERE deleted_at IS NULL ORDER BY id DESC').all().map(publicPoint),
     createPoint(point) {
@@ -105,15 +121,15 @@ function sqliteStore(databasePath) {
         VALUES(:propietarioId,:nombre,:zona,:tipoInsumo,:estado,:precio,:horario,:direccion,:telefono,:ultimaActualizacion)`).run(point);
       return getPoint(Number(result.lastInsertRowid));
     },
-    changePoint(id, fields, { owner, reporter }) {
+    changePoint(id, fields, { owner, reporter, foto = '' }) {
       db.exec('BEGIN IMMEDIATE');
       try {
         const point = requiredPoint(getPoint(id));
         verifyOwner(point, owner);
         if (reporter !== undefined) {
           db.prepare('UPDATE points SET estado=?,ultimaActualizacion=? WHERE id=?').run(fields.estado, fields.ultimaActualizacion, id);
-          db.prepare('INSERT INTO reports(user_id,puntoId,nombre,zona,estado,fecha) VALUES(?,?,?,?,?,?)')
-            .run(reporter, id, point.nombre, point.zona, fields.estado, fields.ultimaActualizacion);
+          db.prepare('INSERT INTO reports(user_id,puntoId,nombre,zona,estado,fecha,foto) VALUES(?,?,?,?,?,?,?)')
+            .run(reporter, id, point.nombre, point.zona, fields.estado, fields.ultimaActualizacion, foto);
         } else if (fields.deleted_at) {
           db.prepare('UPDATE points SET deleted_at=? WHERE id=?').run(fields.deleted_at, id);
         } else {
@@ -127,9 +143,9 @@ function sqliteStore(databasePath) {
         throw error;
       }
     },
-    listAllReports: () => db.prepare(`SELECT r.puntoId,r.nombre,r.zona,r.estado,r.fecha,u.nombre AS autor
+    listAllReports: () => db.prepare(`SELECT r.puntoId,r.nombre,r.zona,r.estado,r.fecha,r.foto,u.nombre AS autor
       FROM reports r JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 500`).all(),
-    listReports: (id) => db.prepare('SELECT puntoId,nombre,zona,estado,fecha FROM reports WHERE user_id=? ORDER BY id DESC').all(id),
+    listReports: (id) => db.prepare('SELECT puntoId,nombre,zona,estado,fecha,foto FROM reports WHERE user_id=? ORDER BY id DESC').all(id),
     listFavorites: (id) => db.prepare('SELECT zona FROM favorites WHERE user_id=? ORDER BY zona').all(id).map(({ zona }) => zona),
     setFavorite(id, zona, enabled) {
       if (enabled) db.prepare('INSERT OR IGNORE INTO favorites VALUES(?,?)').run(id, zona);
@@ -244,6 +260,32 @@ export function createApp({ databasePath = resolve('data/abasto.sqlite'),
         await data.deleteSession(hash(req.headers.authorization.slice(7)));
         respond(200, { data: { ok: true } }); return;
       }
+      // Cambiar la contraseña: pide la actual, cierra todas las sesiones
+      // (también las de otros dispositivos) y devuelve una sesión nueva.
+      if (path === '/api/auth/password' && method === 'POST') {
+        const user = await userFor(req);
+        limited(`password:${user.id}`, authLimit, 15 * 60000);
+        const body = await bodyOf(req);
+        const actual = required(body.actual, 'Contraseña actual', 1, 128);
+        const nueva = required(body.nueva, 'Contraseña nueva', 10, 128);
+        if (actual === nueva) throw new ApiError(422, 'La contraseña nueva debe ser distinta de la actual.');
+        const stored = await data.findUser(user.email);
+        const candidate = await derive(actual, stored.salt, 64);
+        if (!timingSafeEqual(candidate, Buffer.from(stored.password_hash, 'hex'))) {
+          throw new ApiError(401, 'La contraseña actual no es correcta.');
+        }
+        const salt = randomBytes(16).toString('hex');
+        const passwordHash = (await derive(nueva, salt, 64)).toString('hex');
+        await data.updatePassword(user.id, passwordHash, salt);
+        await data.deleteUserSessions(user.id);
+        respond(200, { data: await session(user) }); return;
+      }
+      // Cerrar la sesión en todos los dispositivos.
+      if (path === '/api/auth/logout-all' && method === 'POST') {
+        const user = await userFor(req);
+        await data.deleteUserSessions(user.id);
+        respond(200, { data: { ok: true } }); return;
+      }
       if (path === '/api/points' && method === 'GET') {
         const points = await data.listPoints();
         respond(200, { data: points }); return;
@@ -261,8 +303,10 @@ export function createApp({ databasePath = resolve('data/abasto.sqlite'),
         const user = await userFor(req);
         limited(`write:${user.id}`, 60, 60000);
         if (match[2] && method === 'POST') {
-          const estado = member((await bodyOf(req)).estado, ESTADOS, 'Estado');
-          const point = await data.changePoint(id, { estado, ultimaActualizacion: now() }, { reporter: user.id, reporterName: user.nombre });
+          const body = await bodyOf(req);
+          const estado = member(body.estado, ESTADOS, 'Estado');
+          const foto = fotoInput(body.foto);
+          const point = await data.changePoint(id, { estado, ultimaActualizacion: now() }, { reporter: user.id, reporterName: user.nombre, foto });
           respond(201, { data: point }); return;
         }
         if (!match[2] && method === 'PUT') {

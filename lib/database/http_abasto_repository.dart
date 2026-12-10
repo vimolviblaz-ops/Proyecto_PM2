@@ -124,6 +124,27 @@ class HttpAbastoRepository extends AbastoRepository implements GestorPuntos {
     }
   }
 
+  /// Cambia la contraseña. El servidor cierra todas las sesiones y devuelve
+  /// una nueva para este dispositivo.
+  Future<void> cambiarPassword(String actual, String nueva) async {
+    final data = await _request('POST', '/api/auth/password', {
+      'actual': actual,
+      'nueva': nueva,
+    });
+    _token = data['token'] as String;
+    cuenta = Cuenta.fromMap(Map<String, dynamic>.from(data['usuario'] as Map));
+  }
+
+  /// Cierra la sesión en todos los dispositivos (este incluido).
+  Future<void> cerrarTodas() async {
+    try {
+      if (_token != null) await _request('POST', '/api/auth/logout-all');
+    } finally {
+      _token = null;
+      cuenta = null;
+    }
+  }
+
   /// Comprueba si la API responde (`GET /health`).
   Future<bool> disponible() async {
     try {
@@ -180,6 +201,7 @@ class HttpAbastoRepository extends AbastoRepository implements GestorPuntos {
   }) async {
     final data = await _request('POST', '/api/points/$id/reports', {
       'estado': estado,
+      if (detalle.foto.isNotEmpty) 'foto': detalle.foto,
     });
     ultimoPuntoReportado = PuntoDistribucion.fromMap(
       Map<String, dynamic>.from(data as Map),

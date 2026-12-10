@@ -124,3 +124,49 @@ test('Roles: el administrador modera cualquier punto y ve todos los reportes', a
   assert.equal(edit.data.nombre, 'Moderado');
   assert.equal((await request(`/api/points/${id}`, { method: 'DELETE', token: admin.data.token })).status, 200);
 });
+
+test('Cambiar contraseña y cerrar sesión en todos los dispositivos', async (t) => {
+  const { app, request } = await start(); t.after(() => close(app));
+  const cuenta = account('clave@example.test');
+  const celular = (await request('/api/auth/register', { method: 'POST', body: cuenta })).data.token;
+  const laptop = (await request('/api/auth/login', { method: 'POST', body: cuenta })).data.token;
+  const mala = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: 'otra', nueva: 'NuevaClave2026!' } });
+  assert.equal(mala.status, 401);
+  const corta = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: cuenta.password, nueva: 'corta' } });
+  assert.equal(corta.status, 422);
+  const ok = await request('/api/auth/password', { method: 'POST', token: celular, body: { actual: cuenta.password, nueva: 'NuevaClave2026!' } });
+  assert.equal(ok.status, 200);
+  assert.equal((await request('/api/auth/me', { token: laptop })).status, 401);
+  assert.equal((await request('/api/auth/me', { token: celular })).status, 401);
+  assert.equal((await request('/api/auth/me', { token: ok.data.token })).status, 200);
+  assert.equal((await request('/api/auth/login', { method: 'POST', body: cuenta })).status, 401);
+  const nueva = { ...cuenta, password: 'NuevaClave2026!' };
+  const a = (await request('/api/auth/login', { method: 'POST', body: nueva })).data.token;
+  const b = (await request('/api/auth/login', { method: 'POST', body: nueva })).data.token;
+  assert.equal((await request('/api/auth/logout-all', { method: 'POST', token: a })).status, 200);
+  assert.equal((await request('/api/auth/me', { token: b })).status, 401);
+});
+
+test('Foto de evidencia: acepta solo imágenes de Cloudinary y la guarda con el reporte', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'abasto-foto-'));
+  const databasePath = join(directory, 'old.sqlite');
+  // Base creada antes de la foto: la tabla reports no tiene la columna.
+  const old = new DatabaseSync(databasePath);
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
+      puntoId INTEGER NOT NULL, nombre TEXT NOT NULL, zona TEXT NOT NULL, estado TEXT NOT NULL, fecha TEXT NOT NULL);`);
+  old.close();
+  const { app, request } = await start({ databasePath });
+  t.after(async () => { await close(app); rmSync(directory, { recursive: true, force: true }); });
+  const token = (await request('/api/auth/register', { method: 'POST', body: account('foto@example.test') })).data.token;
+  const id = (await request('/api/points', { method: 'POST', token, body: point })).data.id;
+  const foto = 'https://res.cloudinary.com/demo/image/upload/v1/abastozona/reportes/fila.jpg';
+  const ajena = await request(`/api/points/${id}/reports`, { method: 'POST', token, body: { estado: 'Agotado', foto: 'https://ejemplo.test/x.jpg' } });
+  assert.equal(ajena.status, 422);
+  assert.deepEqual((await request('/api/reports', { token })).data, [], 'Un reporte rechazado no deja historial');
+  assert.equal((await request(`/api/points/${id}/reports`, { method: 'POST', token, body: { estado: 'Agotado', foto } })).status, 201);
+  assert.equal((await request(`/api/points/${id}/reports`, { method: 'POST', token, body: { estado: 'Disponible' } })).status, 201);
+  const historial = (await request('/api/reports', { token })).data;
+  assert.deepEqual(historial.map((r) => r.foto), ['', foto]);
+});

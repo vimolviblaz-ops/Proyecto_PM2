@@ -1,15 +1,14 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../router.dart';
 import '../main.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
 import '../widgets/effects/blinking_cursor.dart';
-import '../widgets/effects/staggered_entrance.dart';
-import 'home_shell.dart';
-import 'login_screen.dart';
 
 /// Splash: la tecla de la marca entra con desenfoque y escala, luego se
 /// escribe "abasto zona" letra por letra. Navega a Inicio si hay sesión o a
@@ -40,12 +39,7 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!state.iniciado) return;
     _timer?.cancel();
     if (state.usuario != null) state.cargar();
-    Navigator.of(context).pushReplacement(
-      fadeRoute(
-        context,
-        state.usuario != null ? const HomeShell() : const LoginScreen(),
-      ),
-    );
+    context.go(state.usuario != null ? Rutas.inicio : Rutas.login);
     _listo = false;
   }
 

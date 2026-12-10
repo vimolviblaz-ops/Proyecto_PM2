@@ -9,6 +9,7 @@ class Reporte {
     this.comentario = '',
     this.detalles = const [],
     this.autor = '',
+    this.foto = '',
   });
   final int puntoId;
   final String nombre, zona, estado;
@@ -21,6 +22,9 @@ class Reporte {
   final List<String> detalles;
   final String autor;
 
+  /// URL de la foto de evidencia en Cloudinary (vacía si no hay foto).
+  final String foto;
+
   Map<String, Object> toMap() => {
     'puntoId': puntoId,
     'nombre': nombre,
@@ -30,6 +34,7 @@ class Reporte {
     'comentario': comentario,
     'detalles': detalles.join('|'),
     'autor': autor,
+    'foto': foto,
   };
 
   factory Reporte.fromMap(Map<String, Object?> map) => Reporte(
@@ -45,12 +50,20 @@ class Reporte {
       _ => const [],
     },
     autor: (map['autor'] as String?) ?? '',
+    foto: (map['foto'] as String?) ?? '',
   );
 }
 
 /// Datos extra que acompañan un reporte.
 class DetalleReporte {
-  const DetalleReporte({this.comentario = '', this.detalles = const []});
+  const DetalleReporte({
+    this.comentario = '',
+    this.detalles = const [],
+    this.foto = '',
+  });
   final String comentario;
   final List<String> detalles;
+
+  /// URL de la foto ya subida a Cloudinary (opcional).
+  final String foto;
 }

@@ -44,6 +44,11 @@ void validarRegistro({
     );
   }
   validarEmail(email);
+  validarPasswordNueva(password, minPassword: minPassword);
+}
+
+/// Reglas de una contraseña nueva (registro y cambio de contraseña).
+void validarPasswordNueva(String password, {int minPassword = 8}) {
   if (password.length < minPassword) {
     throw AuthException(
       'La contraseña debe tener al menos $minPassword caracteres.',
@@ -295,6 +300,46 @@ class LocalAuthService {
 
   Future<void> cerrarSesion() => almacen.guardarAjuste(_claveSesion, null);
 
+  Future<Map<String, Object?>> _verificar(Usuario u, String password) async {
+    final fila = await almacen.usuarioPorId(u.id);
+    if (fila == null ||
+        !_igualTiempoConstante(
+          fila['hash'] as String,
+          _hash(password, fila['sal'] as String),
+        )) {
+      throw const AuthException(
+        'La contraseña actual no es correcta.',
+        campo: 'actual',
+      );
+    }
+    return fila;
+  }
+
+  /// Cambia la contraseña con una sal nueva. Pide la actual.
+  Future<void> cambiarPassword(Usuario u, String actual, String nueva) async {
+    await _verificar(u, actual);
+    if (actual == nueva) {
+      throw const AuthException(
+        'La contraseña nueva debe ser distinta de la actual.',
+        campo: 'nueva',
+      );
+    }
+    try {
+      validarPasswordNueva(nueva);
+    } on AuthException catch (e) {
+      throw AuthException(e.message, campo: 'nueva');
+    }
+    final sal = base64Encode(List.generate(16, (_) => _random.nextInt(256)));
+    await almacen.actualizarCredenciales(u.id, _hash(nueva, sal), sal);
+  }
+
+  /// Elimina la cuenta local después de confirmar la contraseña.
+  Future<void> eliminarCuenta(Usuario u, String password) async {
+    await _verificar(u, password);
+    await almacen.eliminarUsuario(u.id);
+    await cerrarSesion();
+  }
+
   static bool _igualTiempoConstante(String a, String b) {
     if (a.length != b.length) return false;
     var r = 0;
@@ -359,6 +404,27 @@ class ComunidadAuthService {
 
   Future<void> cambiarZona(Usuario u, String zona) =>
       almacen.guardarAjuste('zona_comunidad_${u.email}', zona);
+
+  Future<void> cambiarPassword(String actual, String nueva) async {
+    try {
+      validarPasswordNueva(nueva, minPassword: 10);
+    } on AuthException catch (e) {
+      throw AuthException(e.message, campo: 'nueva');
+    }
+    try {
+      await api.cambiarPassword(actual, nueva);
+    } on ApiException catch (e) {
+      throw AuthException(e.message, campo: e.sinConexion ? null : 'actual');
+    }
+  }
+
+  Future<void> cerrarTodas() async {
+    try {
+      await api.cerrarTodas();
+    } on ApiException catch (e) {
+      throw AuthException(e.message);
+    }
+  }
 
   Future<void> cerrarSesion() async {
     try {
