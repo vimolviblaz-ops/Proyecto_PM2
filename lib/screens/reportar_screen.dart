@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/demo_data.dart';
@@ -6,6 +7,7 @@ import '../database/http_abasto_repository.dart';
 import '../main.dart';
 import '../models/punto_distribucion.dart';
 import '../models/reporte.dart';
+import '../services/cloudinary_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_background.dart';
@@ -29,10 +31,13 @@ IconData _iconoDetalle(String d) => switch (d) {
 };
 
 /// Reportar el estado de un punto en tres pasos: estado general, detalles
-/// y comentario/confirmación.
+/// y comentario, foto de evidencia (Cloudinary) y confirmación.
 class ReportarScreen extends StatefulWidget {
-  const ReportarScreen({super.key, required this.punto});
+  const ReportarScreen({super.key, required this.punto, this.cloudinary});
   final PuntoDistribucion punto;
+
+  /// Servicio de fotos; si no se pasa, usa el configurado al compilar.
+  final CloudinaryService? cloudinary;
   @override
   State<ReportarScreen> createState() => _ReportarScreenState();
 }
@@ -46,10 +51,39 @@ class _ReportarScreenState extends State<ReportarScreen> {
   ResultadoReporte? _resultado;
   String? _error;
 
+  // Foto de evidencia (opcional): se sube a Cloudinary al enviar.
+  late final CloudinaryService _cloudinary =
+      widget.cloudinary ?? CloudinaryService();
+  Uint8List? _foto;
+  String _fotoNombre = 'reporte.jpg';
+  bool _subiendoFoto = false;
+
   @override
   void dispose() {
     _comentario.dispose();
+    if (widget.cloudinary == null) _cloudinary.close();
     super.dispose();
+  }
+
+  Future<void> _elegirFoto(ImageSource origen) async {
+    try {
+      final archivo = await ImagePicker().pickImage(
+        source: origen,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+      if (archivo == null) return;
+      final bytes = await archivo.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _foto = bytes;
+        _fotoNombre = archivo.name.isEmpty ? 'reporte.jpg' : archivo.name;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo abrir la foto.');
+    }
   }
 
   void _ir(int paso) {
@@ -67,12 +101,23 @@ class _ReportarScreenState extends State<ReportarScreen> {
       _error = null;
     });
     try {
+      var foto = '';
+      if (_foto != null) {
+        setState(() => _subiendoFoto = true);
+        try {
+          foto = await _cloudinary.subirImagen(_foto!, nombre: _fotoNombre);
+        } finally {
+          if (mounted) setState(() => _subiendoFoto = false);
+        }
+      }
+      if (!mounted) return;
       final r = await state.reportar(
         widget.punto,
         _estado!,
         DetalleReporte(
           comentario: _comentario.text.trim(),
           detalles: _detalles.toList(),
+          foto: foto,
         ),
       );
       HapticFeedback.lightImpact();
@@ -82,6 +127,8 @@ class _ReportarScreenState extends State<ReportarScreen> {
       await Future.delayed(espera);
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } on CloudinaryException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
       setState(() => _error = 'No se pudo guardar el reporte.');
@@ -193,7 +240,11 @@ class _ReportarScreenState extends State<ReportarScreen> {
                       child: MaxWidth(
                         width: 620,
                         child: AppButton(
-                          label: _paso < 3 ? 'Continuar' : 'Enviar reporte',
+                          label: _paso < 3
+                              ? 'Continuar'
+                              : _subiendoFoto
+                              ? 'Subiendo foto…'
+                              : 'Enviar reporte',
                           icon: _paso < 3 ? null : Icons.send_rounded,
                           busy: _busy,
                           onPressed: _estado == null || _resultado != null
@@ -323,6 +374,73 @@ class _ReportarScreenState extends State<ReportarScreen> {
     );
   }
 
+  /// Foto opcional que acompaña el reporte (por ejemplo, la fila o el
+  /// letrero de «No hay gas»). Se guarda en Cloudinary.
+  Widget _seccionFoto() {
+    final p = context.palette;
+    final t = context.type;
+    if (!_cloudinary.configurado) {
+      return Text(
+        'Las fotos de evidencia no están activadas en esta versión.',
+        style: t.secondary(12.5),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Foto de evidencia (opcional)'),
+        if (_foto != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Space.rCard),
+            child: Image.memory(
+              _foto!,
+              height: 180,
+              fit: BoxFit.cover,
+              semanticLabel: 'Foto elegida para el reporte',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy ? null : () => setState(() => _foto = null),
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: const Text('Quitar foto'),
+            ),
+          ),
+        ] else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              AppButton(
+                label: 'Tomar foto',
+                icon: Icons.photo_camera_outlined,
+                secondary: true,
+                expand: false,
+                onPressed: _busy ? null : () => _elegirFoto(ImageSource.camera),
+              ),
+              AppButton(
+                label: 'Elegir de la galería',
+                icon: Icons.photo_library_outlined,
+                secondary: true,
+                expand: false,
+                onPressed: _busy
+                    ? null
+                    : () => _elegirFoto(ImageSource.gallery),
+              ),
+            ],
+          ),
+        const SizedBox(height: 6),
+        Text(
+          'Se sube a Cloudinary y la ven los vecinos en el detalle del punto. '
+          'Necesita conexión.',
+          style: t.secondary(12).copyWith(color: p.textSecondary),
+        ),
+      ],
+    );
+  }
+
   Widget _paso3() {
     final p = context.palette;
     final t = context.type;
@@ -338,8 +456,10 @@ class _ReportarScreenState extends State<ReportarScreen> {
           ),
         ),
         const SizedBox(height: Space.xl),
+        Reveal(index: 1, child: _seccionFoto()),
+        const SizedBox(height: Space.xl),
         Reveal(
-          index: 1,
+          index: 2,
           child: Container(
             padding: const EdgeInsets.all(Space.l),
             decoration: BoxDecoration(
@@ -360,6 +480,10 @@ class _ReportarScreenState extends State<ReportarScreen> {
                       : _detalles.join(' · '),
                   style: t.body(14),
                 ),
+                if (_foto != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Con foto de evidencia', style: t.body(14)),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   AppScope.read(context).esComunidad

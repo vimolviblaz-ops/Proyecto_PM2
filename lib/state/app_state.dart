@@ -1278,6 +1278,7 @@ class AppState extends ChangeNotifier {
         comentario: detalle.comentario,
         detalles: detalle.detalles,
         autor: usuario?.primerNombre ?? '',
+        foto: detalle.foto,
       ),
     );
     notifyListeners();

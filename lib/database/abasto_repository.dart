@@ -2,10 +2,10 @@
 // Responsable: Alaitz Keyra Felipez Ledezma (modelo de datos, SQLite y zonas
 // favoritas sin conexión).
 //
-// Esquema SQLite (versión 7):
+// Esquema SQLite (versión 8):
 //   puntos          catálogo local con coordenadas
 //   favoritas       zonas guardadas para consultar sin conexión
-//   reportes        historial de reportes (estado, detalles y comentario)
+//   reportes        historial de reportes (estado, detalles, comentario y foto)
 //   usuarios        cuentas locales (PBKDF2-SHA256 + sal) con su rol
 //   ajustes         clave/valor: sesión, tema, última sincronización
 //   cola_reportes   reportes de Comunidad pendientes de enviar
@@ -22,6 +22,8 @@
 // moderación de cada reseña (resenas.respuesta, resenas.oculta).
 //
 // v7 añade «Mi cuenta» completa: perfiles, contratos firmados y bitácora.
+//
+// v8 añade la foto de evidencia de cada reporte (URL de Cloudinary).
 
 import 'dart:convert';
 
@@ -168,7 +170,7 @@ class SqliteAbastoRepository extends AbastoRepository
   final DatabaseFactory? factory;
   final String? databasePath;
   Future<Database>? _database;
-  static const version = 7;
+  static const version = 8;
 
   @override
   bool get persistente => true;
@@ -199,6 +201,7 @@ class SqliteAbastoRepository extends AbastoRepository
           if (oldVersion < 5) await _migrarV5(db, nueva: false);
           if (oldVersion < 6) await _migrarV6(db);
           if (oldVersion < 7) await _migrarV7(db);
+          if (oldVersion < 8) await _migrarV8(db);
         },
         onCreate: (db, version) async {
           await db.execute(
@@ -211,6 +214,7 @@ class SqliteAbastoRepository extends AbastoRepository
           await _migrarV5(db, nueva: true);
           await _migrarV6(db);
           await _migrarV7(db);
+          await _migrarV8(db);
         },
       ),
     );
@@ -367,6 +371,11 @@ class SqliteAbastoRepository extends AbastoRepository
     await db.execute('CREATE INDEX bitacora_cuenta ON bitacora(cuenta)');
     await db.execute('CREATE INDEX bitacora_punto ON bitacora(puntoId)');
   }
+
+  /// v7 → v8: foto de evidencia (URL de Cloudinary) en cada reporte.
+  static Future<void> _migrarV8(DatabaseExecutor db) => db.execute(
+    "ALTER TABLE reportes ADD COLUMN foto TEXT NOT NULL DEFAULT ''",
+  );
 
   // ------------------------------------------------------------ mi cuenta
 
@@ -673,6 +682,7 @@ class SqliteAbastoRepository extends AbastoRepository
           comentario: detalle.comentario.trim(),
           detalles: detalle.detalles,
           autor: autor,
+          foto: detalle.foto,
         ).toMap(),
       );
     });
@@ -1035,6 +1045,7 @@ class MemoryAbastoRepository extends AbastoRepository
         comentario: detalle.comentario.trim(),
         detalles: detalle.detalles,
         autor: autor,
+        foto: detalle.foto,
       ),
     );
     p.estado = estado;

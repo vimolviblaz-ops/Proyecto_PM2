@@ -82,7 +82,7 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         return result;
       });
     },
-    changePoint(id, fields, { owner, reporter, reporterName = '' }) {
+    changePoint(id, fields, { owner, reporter, reporterName = '', foto = '' }) {
       return db.runTransaction(async (transaction) => {
         const ref = pointRef(id);
         const point = requiredPoint(publicPoint((await transaction.get(ref)).data()));
@@ -90,7 +90,7 @@ export async function openFirestoreStore({ requiredPoint, verifyOwner }) {
         if (reporter !== undefined) {
           transaction.create(userReports(reporter).doc(), {
             puntoId: id, nombre: point.nombre, zona: point.zona,
-            estado: fields.estado, fecha: fields.ultimaActualizacion, autor: reporterName,
+            estado: fields.estado, fecha: fields.ultimaActualizacion, autor: reporterName, foto,
           });
         }
         transaction.update(ref, fields);

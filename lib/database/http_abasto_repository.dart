@@ -201,6 +201,7 @@ class HttpAbastoRepository extends AbastoRepository implements GestorPuntos {
   }) async {
     final data = await _request('POST', '/api/points/$id/reports', {
       'estado': estado,
+      if (detalle.foto.isNotEmpty) 'foto': detalle.foto,
     });
     ultimoPuntoReportado = PuntoDistribucion.fromMap(
       Map<String, dynamic>.from(data as Map),
