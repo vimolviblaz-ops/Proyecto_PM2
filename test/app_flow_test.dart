@@ -182,7 +182,8 @@ void main() {
     await abrirApp(tester, repo: repo);
     await tocar(tester, find.text('Explorar sin cuenta'), 20);
     await irATab(tester, 'PERFIL');
-    await tocar(tester, find.byType(Switch));
+    await tester.scrollUntilVisible(find.text('Terminal neón'), 200);
+    await tocar(tester, find.text('Terminal neón'));
     expect(find.text('Terminal neón'), findsOneWidget);
     expect(await repo.leerAjuste('tema'), 'oscuro');
     await irATab(tester, 'PUNTOS');

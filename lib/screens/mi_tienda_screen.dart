@@ -11,6 +11,7 @@ import '../widgets/common/pill_chip.dart';
 import '../widgets/common/screen_header.dart';
 import '../widgets/common/status_pill.dart';
 import '../widgets/effects/staggered_entrance.dart';
+import 'cuenta_screens.dart';
 import 'home_shell.dart';
 import 'opiniones.dart';
 import 'punto_form_screen.dart';
@@ -155,6 +156,38 @@ class _MiTiendaScreenState extends State<MiTiendaScreen> {
           ),
         ),
         const SizedBox(height: Space.l),
+        if (!state.puedePublicar) ...[
+          r(
+            SurfaceCard(
+              borderColor: p.accentStrong,
+              onTap: () => Navigator.push(
+                context,
+                appRoute(context, const ContratoScreen()),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    state.contratoSuspendido
+                        ? Icons.gpp_bad_outlined
+                        : Icons.draw_outlined,
+                    color: p.accentStrong,
+                  ),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Text(
+                      state.contratoSuspendido
+                          ? 'Tu contrato está suspendido. La administración revisa tu tienda: no puedes publicar stock ni precios.'
+                          : 'Firma el contrato de afiliación para publicar stock y precios.',
+                      style: t.body(14, 550),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.l),
+        ],
         r(
           LayoutBuilder(
             builder: (context, c) {

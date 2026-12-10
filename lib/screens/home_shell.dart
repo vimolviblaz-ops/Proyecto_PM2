@@ -224,9 +224,17 @@ class _RailBrand extends StatelessWidget {
 
 /// Contenido desplazable estándar de una pestaña, con pull-to-refresh.
 class TabScroll extends StatelessWidget {
-  const TabScroll({super.key, required this.children, this.onRefresh});
+  const TabScroll({
+    super.key,
+    required this.children,
+    this.onRefresh,
+    this.ancho = 980,
+  });
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
+
+  /// Ancho máximo del contenido (Mi cuenta usa más en la web).
+  final double ancho;
   @override
   Widget build(BuildContext context) {
     final list = ListView(
@@ -239,7 +247,7 @@ class TabScroll extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         MaxWidth(
-          width: 980,
+          width: ancho,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: children,

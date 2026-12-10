@@ -5,6 +5,7 @@ import 'package:abasto_zona/database/abasto_repository.dart';
 import 'package:abasto_zona/database/http_abasto_repository.dart';
 import 'package:abasto_zona/models/cuenta.dart';
 import 'package:abasto_zona/models/usuario.dart';
+import 'package:abasto_zona/services/contrato_pdf.dart';
 import 'package:abasto_zona/services/auth_service.dart';
 import 'package:abasto_zona/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,5 +282,19 @@ void main() {
     expect(NivelVecino.de(0).numero, 1);
     expect(NivelVecino.de(16).nombre, 'Vecino de confianza');
     expect(NivelVecino.de(7).progreso(7), closeTo(.2, .01));
+  });
+
+  test('El contrato firmado se exporta a PDF con su firma', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final s = await abrir(MemoryAbastoRepository());
+    await entrarComo(
+      s,
+      LocalAuthService.negocioDemoEmail,
+      LocalAuthService.negocioDemoPassword,
+    );
+    final bytes = await contratoPdf(s.miContrato!);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    expect(bytes.length, greaterThan(5000));
+    File('build/contrato_demo.pdf').writeAsBytesSync(bytes);
   });
 }
