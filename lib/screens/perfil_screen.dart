@@ -109,7 +109,7 @@ class PerfilScreen extends StatelessWidget {
               icono: Icons.lock_reset_rounded,
               titulo: 'Cambiar contraseña',
               valor: state.perfil.passwordCambiada == null
-                  ? 'Nunca la cambiaste'
+                  ? 'Nunca'
                   : haceTiempo(state.perfil.passwordCambiada!),
               onTap: () => Navigator.push(
                 context,
@@ -915,7 +915,11 @@ class _Dato extends StatelessWidget {
           Icon(icono, size: 18, color: p.accent),
           const SizedBox(height: 6),
           Text('$numero', style: t.number(28)),
-          Text(t.caps(texto), style: t.label(size: 11)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(t.caps(texto), style: t.label(size: 11), maxLines: 1),
+          ),
         ],
       ),
     );
