@@ -195,7 +195,7 @@ void main() {
     final api = ApiFalsa();
     final repo = MemoryAbastoRepository();
     await abrirApp(tester, repo: repo, api: api);
-    await tocar(tester, find.text('Comunidad'));
+    await tocar(tester, find.text('En línea'));
     await escribir(tester, 'CORREO', 'hugo@correo.com');
     await escribir(tester, 'CONTRASEÑA', 'comunidad123');
     await tocar(tester, find.text('Entrar'), 25);
