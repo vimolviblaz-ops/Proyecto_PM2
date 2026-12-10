@@ -4,8 +4,8 @@
 // firma, así no hace falta guardar ninguna clave secreta en el celular. Solo
 // se guarda la URL pública (secure_url) junto al reporte.
 //
-// Configuración (no hay valores por defecto, para no subir fotos a una cuenta
-// ajena):
+// Configuración: por defecto la cuenta del equipo (swyberc0, preset sin firma
+// proyecto-movil). Para usar otra cuenta:
 //   flutter run --dart-define=CLOUDINARY_CLOUD_NAME=<cloud name> \
 //               --dart-define=CLOUDINARY_UPLOAD_PRESET=<preset sin firma>
 //
@@ -35,8 +35,15 @@ class CloudinaryService {
        cloudName = cloudName ?? _cloudNameEnv,
        uploadPreset = uploadPreset ?? _presetEnv;
 
-  static const _cloudNameEnv = String.fromEnvironment('CLOUDINARY_CLOUD_NAME');
-  static const _presetEnv = String.fromEnvironment('CLOUDINARY_UPLOAD_PRESET');
+  // Cuenta del equipo por defecto; ninguno de los dos datos es secreto.
+  static const _cloudNameEnv = String.fromEnvironment(
+    'CLOUDINARY_CLOUD_NAME',
+    defaultValue: 'swyberc0',
+  );
+  static const _presetEnv = String.fromEnvironment(
+    'CLOUDINARY_UPLOAD_PRESET',
+    defaultValue: 'proyecto-movil',
+  );
 
   /// Tamaño máximo aceptado antes de subir (las fotos ya se reducen al
   /// elegirlas, esto es solo un tope de seguridad).
