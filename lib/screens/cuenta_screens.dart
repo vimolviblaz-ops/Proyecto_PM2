@@ -791,7 +791,15 @@ class _ContratosAdminScreenState extends State<ContratosAdminScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$n', style: t.number(28).copyWith(color: c)),
-                    Text(t.caps(texto), style: t.label(size: 10), maxLines: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        t.caps(texto),
+                        style: t.label(size: 10),
+                        maxLines: 1,
+                      ),
+                    ),
                   ],
                 ),
               ),
