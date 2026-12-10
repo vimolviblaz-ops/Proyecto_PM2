@@ -1357,12 +1357,23 @@ class _TiendaLegal extends StatelessWidget {
       ),
     );
     Widget metrica(String n, String texto) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(n, style: t.number(24)),
-          Text(t.caps(texto), style: t.label(size: 10), maxLines: 2),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: Space.s),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(n, style: t.number(24)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                t.caps(texto),
+                style: t.label(size: 10),
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
       ),
     );
     return Column(
